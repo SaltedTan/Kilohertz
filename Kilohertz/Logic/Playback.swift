@@ -75,6 +75,32 @@ struct PlaybackReport {
     }
 }
 
+// Launch Services can return an empty list at a track boundary even while the
+// existing Music instance is alive. Keep its identity, not just a reusable PID.
+@MainActor
+final class MusicApplicationLookup<Application: AnyObject> {
+    var current: Application?
+
+    func resolve(playing: Bool, isRunning: (Application) -> Bool,
+                 find: () -> Application?, wait: (Duration) async throws -> Void) async -> Application? {
+        guard !Task.isCancelled else { return nil }
+        if let current, isRunning(current) { return current }
+        current = nil
+        let delays = playing ? [0, 100, 300, 800, 1_600] : [0]
+        for delay in delays {
+            if delay > 0 {
+                do { try await wait(.milliseconds(delay)) } catch { return nil }
+            }
+            guard !Task.isCancelled else { return nil }
+            if let app = find(), isRunning(app) {
+                current = app
+                return app
+            }
+        }
+        return nil
+    }
+}
+
 enum Playback {
     enum Observation: Equatable {
         case format(AudioFormat)

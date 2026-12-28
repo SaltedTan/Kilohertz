@@ -7,6 +7,8 @@ let package = Package(
     platforms: [.macOS(.v15)],
     targets: [
         .target(name: "Switching", path: "Kilohertz/Logic"),
-        .testTarget(name: "SwitchingTests", dependencies: ["Switching"], path: "Tests")
+        .executableTarget(name: "PlaybackTest", path: "Tools/PlaybackTest",
+                          resources: [.copy("Music.applescript")]),
+        .testTarget(name: "SwitchingTests", dependencies: ["Switching", "PlaybackTest"], path: "Tests")
     ]
 )

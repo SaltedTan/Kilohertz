@@ -51,6 +51,7 @@ private actor ReportReader {
 final class MusicMonitor {
     private let reader = MusicReader()
     private let reports = ReportReader()
+    private let applications = MusicApplicationLookup<NSRunningApplication>()
     private let output: OutputDevices
     private var subscriptions = Set<AnyCancellable>()
     private var pending: Task<Void, Never>?
@@ -76,10 +77,13 @@ final class MusicMonitor {
             workspace.publisher(for: event).receive(on: DispatchQueue.main)
                 .sink { [weak self] note in
                     let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-                    if app?.bundleIdentifier == "com.apple.Music" {
+                    if let app, app.bundleIdentifier == "com.apple.Music" {
                         if event == NSWorkspace.didTerminateApplicationNotification {
+                            if let current = self?.applications.current, current != app, !current.isTerminated { return }
+                            self?.applications.current = nil
                             self?.playerEvent(playing: false)
                         } else {
+                            self?.applications.current = app
                             self?.refresh()
                         }
                     } else if app?.bundleIdentifier == OutputDevices.upstreamID {
@@ -112,15 +116,23 @@ final class MusicMonitor {
     func refresh(since: Date? = nil) {
         let start = ContinuousClock.now
         pending?.cancel()
-        guard let music = Self.musicApplication else {
-            log.info("No running Music application")
-            output.updateSource(nil, status: "Waiting for Music")
-            return
-        }
-        let pid = music.processIdentifier
         output.updateSource(nil, status: "Checking Music…")
-        pending = Task { [output, reader, reports] in
+        pending = Task { [applications, output, reader, reports] in
+            let instance = await applications.resolve(
+                playing: since != nil, isRunning: { !$0.isTerminated },
+                find: { Self.musicApplication },
+                wait: { delay in
+                    log.info("Music lookup missed during playback, retrying")
+                    try await Task.sleep(for: delay)
+                }
+            )
             guard !Task.isCancelled else { return }
+            guard let music = instance, !music.isTerminated else {
+                log.info("No running Music application")
+                output.updateSource(nil, status: "Waiting for Music")
+                return
+            }
+            let pid = music.processIdentifier
             // Keep the short, timed checks responsive even when the menu is closed.
             let activity = ProcessInfo.processInfo.beginActivity(
                 options: .userInitiatedAllowingIdleSystemSleep, reason: "Match Music playback to the selected output"

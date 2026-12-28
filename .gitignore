@@ -57,3 +57,5 @@ xcuserdata/
 .build/
 .swiftpm/
 /dist/
+/.kilohertz-test.json
+/.kilohertz-test-skip.json
