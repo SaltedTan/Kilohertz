@@ -6,7 +6,10 @@
   Automatically match your Mac’s audio output to the sample rate of each song in Apple Music.
 </p>
 <p align="center">
-  <strong>macOS 15+</strong> · Apple silicon and Intel · <a href="CHANGELOG.md">0.3.0 beta preview</a>
+  <strong>macOS 15+</strong> · Apple silicon and Intel
+</p>
+<p align="center">
+  <strong><a href="https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.1/Kilohertz-0.3.0-beta.1-macOS.zip">Download Kilohertz 0.3.0 Beta 1</a></strong> · <a href="https://github.com/SaltedTan/Kilohertz/releases/tag/v0.3.0-beta.1">Release notes</a>
 </p>
 
 <p align="center">
@@ -28,18 +31,18 @@ When your playlist goes from a 96 kHz track to a 44.1 kHz track, your Mac’s ou
 
 ## Installation
 
-**The beta isn’t available to download yet.** For now, you can [build Kilohertz from source](docs/Testing.md#build-from-source).
-
-Once the beta is available, download the app ZIP from **Releases**.
+[Download Kilohertz for macOS](https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.1/Kilohertz-0.3.0-beta.1-macOS.zip) (ZIP). The same download works on Apple silicon and Intel Macs.
 
 <details>
 <summary>Verify the download (optional)</summary>
 
-Download the matching `.sha256` file. In Terminal, type `shasum -a 256`, add a space, drag in the ZIP and press Return. Compare the first 64 characters with the checksum in the file. If they differ, discard the ZIP.
+Download the [SHA-256 checksum](https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.1/Kilohertz-0.3.0-beta.1-macOS.zip.sha256). Before unzipping, open Terminal, type `shasum -a 256`, add a space, drag in the ZIP and press Return. Compare the first 64 characters with the checksum in the file. If they differ, discard the ZIP.
 
 </details>
 
-Unzip the download, drag **Kilohertz** to **Applications** and open it there.
+1. Quit LosslessSwitcher and any running copy of Kilohertz.
+2. Unzip the download and drag **Kilohertz** to **Applications**.
+3. Open **Kilohertz** from **Applications**.
 
 Apple hasn’t notarized this beta. If macOS can’t verify Kilohertz, dismiss the alert. If you trust the download, go to **System Settings → Privacy & Security**, click **Open Anyway** next to Kilohertz and confirm. [Apple’s guide](https://support.apple.com/en-us/102445) explains the warning.
 
@@ -73,10 +76,10 @@ Changing the rate can briefly interrupt every app using that device. Matching ra
 
 ## Feedback
 
-To report a missed switch, open a GitHub issue with your macOS version, device model and the rates shown under **Music** and **Output**. Please omit song names and serial numbers. Reports from DAC users are especially welcome.
+To report a missed switch, [open a GitHub issue](https://github.com/SaltedTan/Kilohertz/issues/new/choose) with your macOS version, device model and the rates shown under **Music** and **Output**. Please omit song names and serial numbers. Reports from DAC users are especially welcome.
 
 ## Credits and license
 
 Kilohertz is an independent fork of [Vincent Neo’s LosslessSwitcher](https://github.com/vincentneo/LosslessSwitcher). It adds direct Music checks, verifies each switch and lets you monitor rates without changing them.
 
-[GPLv3](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.txt) · [Privacy and settings](docs/Switching.md#privacy-and-permissions) · [Developer guide](docs/Testing.md)
+[GPLv3](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.txt) · [Privacy and settings](docs/Switching.md#privacy-and-permissions) · [Changelog](CHANGELOG.md) · [Developer guide](docs/Testing.md)
