@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		08CEB375480DA928F6E6A001 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 08CEB375480DA928F6E6A002 /* LICENSE */; };
+		08CEB375480DA928F6E6A003 /* THIRD-PARTY-NOTICES.txt in Resources */ = {isa = PBXBuildFile; fileRef = 08CEB375480DA928F6E6A004 /* THIRD-PARTY-NOTICES.txt */; };
 		A1D457BEB9FF108B72D99140 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 378D5B90463132B93CE87F3E /* AppIcon.icon */; };
 		1221F3F9280F10A3003E8B77 /* SimplyCoreAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 1221F3F8280F10A3003E8B77 /* SimplyCoreAudio */; };
 		1221F3FB280F1EEF003E8B77 /* OutputDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1221F3FA280F1EEF003E8B77 /* OutputDevices.swift */; };
@@ -28,6 +30,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		08CEB375480DA928F6E6A002 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = "<group>"; };
+		08CEB375480DA928F6E6A004 /* THIRD-PARTY-NOTICES.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "THIRD-PARTY-NOTICES.txt"; sourceTree = "<group>"; };
 		378D5B90463132B93CE87F3E /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		1221F3FA280F1EEF003E8B77 /* OutputDevices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OutputDevices.swift; path = Logic/OutputDevices.swift; sourceTree = "<group>"; };
 		986C9E88ECBFAE1B0849AF20 /* CoreAudioOutput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreAudioOutput.swift; sourceTree = "<group>"; };
@@ -73,6 +77,8 @@
 			isa = PBXGroup;
 			children = (
 				1272AA96280DBB4900FD72BA /* Kilohertz */,
+				08CEB375480DA928F6E6A002 /* LICENSE */,
+				08CEB375480DA928F6E6A004 /* THIRD-PARTY-NOTICES.txt */,
 				1272AA95280DBB4900FD72BA /* Products */,
 				1234F4FD281E80A2007EC9F5 /* Frameworks */,
 			);
@@ -186,6 +192,8 @@
 			files = (
 				1272AA9F280DBB4B00FD72BA /* Preview Assets.xcassets in Resources */,
 				BF0C90C82B20BFD6002F99C9 /* Kilohertz.sdef in Resources */,
+				08CEB375480DA928F6E6A001 /* LICENSE in Resources */,
+				08CEB375480DA928F6E6A003 /* THIRD-PARTY-NOTICES.txt in Resources */,
 				1272AA9C280DBB4B00FD72BA /* Assets.xcassets in Resources */,
 				A1D457BEB9FF108B72D99140 /* AppIcon.icon in Resources */,
 			);
@@ -338,7 +346,7 @@
 				CODE_SIGN_ENTITLEMENTS = Kilohertz/Kilohertz.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 12;
 				DEVELOPMENT_ASSET_PATHS = "\"Kilohertz/Preview Content\"";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
@@ -353,8 +361,8 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.2.5;
-				PRODUCT_BUNDLE_IDENTIFIER = "local.kilohertz.player";
+				MARKETING_VERSION = 0.3.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.saltedtan.kilohertz";
 				PRODUCT_NAME = Kilohertz;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -369,7 +377,8 @@
 				CODE_SIGN_ENTITLEMENTS = Kilohertz/Kilohertz.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 12;
+				DEPLOYMENT_POSTPROCESSING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"Kilohertz/Preview Content\"";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
@@ -384,9 +393,10 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.2.5;
-				PRODUCT_BUNDLE_IDENTIFIER = "local.kilohertz.player";
+				MARKETING_VERSION = 0.3.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.saltedtan.kilohertz";
 				PRODUCT_NAME = Kilohertz;
+				STRIP_INSTALLED_PRODUCT = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 			};

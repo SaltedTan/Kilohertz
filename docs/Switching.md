@@ -1,0 +1,42 @@
+# How Kilohertz follows Music
+
+Kilohertz remembers the running Music instance across track changes. macOS can temporarily omit Music from the list of open apps during a transition. If there is no known live instance when playback starts, Kilohertz retries the lookup four times over 2.8 seconds. A pause, a newer player event or Music quitting cancels those retries.
+
+Kilohertz queries Music as soon as it receives a playback notification. Music can still report the previous song’s rate while the next stream buffers. It can also start in stereo and switch to lossless several seconds later without another notification. Kilohertz checks frequently during the first second, then less often for up to 24 seconds. Identical readings leave ongoing hardware verification alone. Each new player event cancels the previous checks. Decoder setup and preloading messages are ignored.
+
+If Core Audio rejects a request or the new format does not take effect, Kilohertz waits 700 ms and reads the output again. It retries once if the same device still needs the change. Pausing, changing tracks, selecting another output or enabling Monitor Only cancels pending work.
+
+Core Audio can finish a change it already accepted after you skip a track. Kilohertz allows up to one second from that request for the hardware to settle, then checks the latest track against the actual output again. It leaves unrelated manual changes alone.
+
+## Privacy and permissions
+
+Kilohertz reads Music’s playback state and sample rate using macOS Automation. It also listens for track changes and can read recent Core Media reports from the local unified log. It does not send telemetry or keep a listening history. Settings stored on this Mac include the selected device identifier and the path of any script you choose.
+
+**Monitor Only** suppresses writes and post-switch scripts. It can still query Music. To skip Automation as well, quit Kilohertz and run `make monitor` from a source checkout. The separate [playback test tool](Testing.md) takes control of Music only when you run a live test.
+
+Only choose scripts you trust. They run with your user permissions and can independently read files or use the network.
+
+## Diagnostics
+
+The macOS unified log records player events, rate decisions, Core Audio requests and readbacks. To inspect the last five minutes without launching another copy, run this command in Terminal.
+
+```sh
+/usr/bin/log show --last 5m --info --style compact \
+  --predicate 'process == "Kilohertz" AND subsystem == "io.github.saltedtan.kilohertz"'
+```
+
+The time on each `Applying Music rate` line measures detection from the start of the check. The later `Switch result` line shows when hardware verification finished. A zero rate means the reading was unavailable. When reporting a problem, share only the relevant lines after removing any personal information.
+
+## Playback reports
+
+When Music returns no rate or bit depth is requested, Kilohertz looks for a recent Core Media playback report from the running Music process. Direct checks continue while the search runs. If a report supplies the first rate, Kilohertz applies it immediately and keeps checking for changes. A later direct reading or a newer report can update the rate without another track notification. Repeated reports cannot undo a newer switch. With **Switch Bit Depth** enabled, Kilohertz waits for the report to choose the rate and depth together.
+
+Reports can arrive just before the track-change notification. Kilohertz limits the search to the current transition and never replays old reports on launch. An unavailable rate leaves the output unchanged. This fallback depends on macOS logging access and undocumented report fields that can change between releases. It requires no private logging profile. Kilohertz does not store track names.
+
+## Settings and scripting
+
+- **Read Current Track from Music** enables the direct query. With it off, detection waits for a new playback report and can miss local files or resumed tracks.
+- **Prefer Same Rate Family** falls back to a lower supported multiple of 44.1 or 48 kHz when the exact rate is unavailable. Otherwise Kilohertz picks the nearest supported rate.
+- **Switch Bit Depth** is off by default. When the source depth is known, Kilohertz looks for a compatible PCM container at the chosen rate. A 24-bit track can use a 32-bit output container.
+- **Run Script After Switching** invokes a chosen executable only after the hardware confirms a change. Arguments are the observed rate in Hz and, if available, the output bit depth.
+- AppleScript clients can use `tell application "Kilohertz" to get latest sample rate` to read the selected output in Hz.

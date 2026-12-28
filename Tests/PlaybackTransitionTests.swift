@@ -5,6 +5,73 @@ import XCTest
 final class PlaybackTransitionTests: XCTestCase {
     private let boundary = Date(timeIntervalSince1970: 100)
 
+    func testSlowConsentPrecedesTrackTimeoutAndAllProbes() async {
+        var requests = 0
+        var allowed = false
+        var offsets = [Duration]()
+        var events = [Playback.Observation]()
+        await Playback.observe(
+            since: boundary, switchDepth: false,
+            requestAccess: {
+                requests += 1
+                // Build 11 timed out the permission dialog after two seconds.
+                try? await Task.sleep(for: .milliseconds(2_100))
+                allowed = true
+                return true
+            },
+            currentTrack: {
+                XCTAssertTrue(allowed)
+                return .playing(48_000)
+            },
+            latestReport: { _ in XCTFail("Unexpected fallback"); return nil },
+            waitUntil: {
+                XCTAssertTrue(allowed)
+                offsets.append($0)
+            }, publish: { events.append($0) }
+        )
+        XCTAssertEqual(requests, 1)
+        XCTAssertEqual(offsets.first, .zero)
+        XCTAssertEqual(offsets.last, .seconds(24))
+        XCTAssertEqual(events, [.format(.init(rate: 48_000))])
+    }
+
+    func testDeniedAccessSkipsScriptsAndAllowsFreshReports() async {
+        var requests = 0
+        var events = [Playback.Observation]()
+        await Playback.observe(
+            since: boundary, switchDepth: false,
+            requestAccess: { requests += 1; return false },
+            currentTrack: { XCTFail("Music access denied"); return .unavailable },
+            latestReport: { date in
+                PlaybackReport(date: date, message:
+                    "fpfs_ReportAudioPlaybackThroughFigLog: [Rendition Lossless] [SampleRate 44100]")
+            },
+            waitUntil: { _ in }, publish: { events.append($0) }
+        )
+        XCTAssertEqual(requests, 1)
+        XCTAssertEqual(events, [.format(.init(rate: 44_100))])
+    }
+
+    func testPauseOrMusicQuitDuringConsentDiscardsTheResult() async {
+        for quit in [false, true] {
+            let task = Task { @MainActor in
+                var running = true
+                await Playback.observe(
+                    since: boundary, switchDepth: false,
+                    requestAccess: {
+                        if quit { running = false } else { withUnsafeCurrentTask { $0?.cancel() } }
+                        return true
+                    },
+                    currentTrack: { XCTFail("Obsolete query"); return .unavailable },
+                    latestReport: { _ in XCTFail("Obsolete search"); return nil },
+                    isCurrent: { running }, waitUntil: { _ in XCTFail("Obsolete timer") },
+                    publish: { _ in XCTFail("Obsolete observation") }
+                )
+            }
+            await task.value
+        }
+    }
+
     func testDirectRateWinsWhileConflictingReportIsStillInFlight() async {
         let started = AsyncStream<Void>.makeStream()
         let release = AsyncStream<Void>.makeStream()

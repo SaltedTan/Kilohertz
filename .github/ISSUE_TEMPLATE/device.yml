@@ -1,0 +1,40 @@
+name: Audio device report
+description: Share a successful or unsuccessful test with an external DAC or another output.
+title: "[Device] "
+body:
+  - type: input
+    id: hardware
+    attributes:
+      label: Device make, model and connection
+      description: Leave out serial numbers and unique device identifiers.
+      placeholder: "USB DAC model, direct USB-C connection"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Kilohertz build, macOS version and Mac chip
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Which rates switched successfully?
+      description: Include whether the device was selected by name or as System Default. Compare Music with Audio MIDI Setup or your DAC display.
+    validations:
+      required: true
+  - type: dropdown
+    id: reconnect
+    attributes:
+      label: What happened when you disconnected and reconnected the selected device?
+      options:
+        - The device returned to the expected rate automatically
+        - I needed to refresh or restart
+        - The wrong output changed
+        - I did not test reconnection
+        - Other
+  - type: textarea
+    id: notes
+    attributes:
+      label: Other observations
+      description: Mention interruptions, unsupported formats or bit-depth behavior if relevant.

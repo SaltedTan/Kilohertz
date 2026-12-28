@@ -9,7 +9,7 @@ import Combine
 import Foundation
 import OSLog
 
-private let outputLog = Logger(subsystem: "local.kilohertz.player", category: "Output")
+private let outputLog = Logger(subsystem: "io.github.saltedtan.kilohertz", category: "Output")
 
 struct OutputDevice: Equatable, Identifiable {
     let id: UInt32

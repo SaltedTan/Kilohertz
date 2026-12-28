@@ -65,12 +65,17 @@ final class CoreAudioOutput: OutputHardware {
 }
 
 extension OutputDevices {
-    static let upstreamID = "com.vincent-neo.LosslessSwitcher"
+    // The pre-beta builds use a different bundle ID, so macOS can run both.
+    static let conflictingIDs = ["com.vincent-neo.LosslessSwitcher", "local.kilohertz.player"]
 
     convenience init() {
         self.init(hardware: CoreAudioOutput(), defaults: .standard,
                   readOnly: CommandLine.arguments.contains("--monitor-only"),
-                  hasConflict: { !NSRunningApplication.runningApplications(withBundleIdentifier: Self.upstreamID).isEmpty })
+                  hasConflict: {
+                      Self.conflictingIDs.contains {
+                          !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty
+                      }
+                  })
         onVerified = { [weak self] format in self?.runUserScript(format) }
 
         for name in [Notification.Name.deviceListChanged, .defaultOutputDeviceChanged,

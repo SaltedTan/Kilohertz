@@ -1,12 +1,25 @@
 import AppKit
 import Combine
+import CoreServices
 import OSLog
 
-private let log = Logger(subsystem: "local.kilohertz.player", category: "Playback")
+private let log = Logger(subsystem: "io.github.saltedtan.kilohertz", category: "Playback")
 
 // Query the player outside the UI thread. Serializing lookups also prevents
 // concurrent Automation prompts during a burst of track notifications.
 private actor MusicReader {
+    // macOS can wait indefinitely for the user. Keep that wait off the main
+    // thread and outside the short timeout for actual Music queries.
+    func requestAccess(to pid: pid_t) -> Bool {
+        guard !Task.isCancelled else { return false }
+        let target = NSAppleEventDescriptor(processIdentifier: pid)
+        let status = AEDeterminePermissionToAutomateTarget(
+            target.aeDesc, AEEventClass(kAECoreSuite), AEEventID(kAEGetData), true
+        )
+        log.info("Music Automation status=\(status)")
+        return status == noErr
+    }
+
     func currentTrack() -> MusicReply {
         guard !Task.isCancelled else { return .unavailable }
         let script = """
@@ -86,7 +99,7 @@ final class MusicMonitor {
                             self?.applications.current = app
                             self?.refresh()
                         }
-                    } else if app?.bundleIdentifier == OutputDevices.upstreamID {
+                    } else if let id = app?.bundleIdentifier, OutputDevices.conflictingIDs.contains(id) {
                         self?.output.checkForConflict()
                         self?.refresh()
                     }
@@ -141,6 +154,10 @@ final class MusicMonitor {
             log.info("Starting Music checks, player event=\(since != nil)")
             await Playback.observe(
                 since: since, switchDepth: output.switchDepth,
+                requestAccess: {
+                    guard output.readMusicDirectly else { return false }
+                    return await reader.requestAccess(to: pid)
+                },
                 currentTrack: {
                     guard output.readMusicDirectly else { return .unavailable }
                     let reply = await reader.currentTrack()
@@ -154,8 +171,7 @@ final class MusicMonitor {
                 },
                 // Track this instance for the whole transition. A new launch or
                 // player event cancels the task, even if a PID is reused.
-                isCurrent: { !music.isTerminated },
-                waitUntil: { try await Task.sleep(until: start + $0, clock: .continuous) }
+                isCurrent: { !music.isTerminated }
             ) { observation in
                 switch observation {
                 case .format(let format):

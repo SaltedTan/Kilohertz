@@ -59,3 +59,14 @@ xcuserdata/
 /dist/
 /.kilohertz-test.json
 /.kilohertz-test-skip.json
+
+# Local signing material and release configuration
+.env
+.env.*
+*.p12
+*.p8
+*.pfx
+*.mobileprovision
+*.provisionprofile
+*.keychain-db
+*.local.xcconfig

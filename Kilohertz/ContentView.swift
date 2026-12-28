@@ -13,7 +13,7 @@ struct ContentView: View {
         Text("Output   \(output.actual?.label ?? "—")")
         Text(output.device?.name ?? "Device disconnected")
         if output.conflict {
-            Text("Monitoring only · LosslessSwitcher is running")
+            Text("Monitoring only · Another switcher is running")
         } else if output.isMonitoring {
             Text("Monitoring only")
         }

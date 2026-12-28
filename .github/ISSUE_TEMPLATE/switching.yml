@@ -1,0 +1,49 @@
+name: Switching problem
+description: Report a missed switch, an unexpected rate or a delayed change.
+title: "[Switching] "
+body:
+  - type: markdown
+    attributes:
+      value: Please remove track names, personal paths, serial numbers and unrelated log entries before sharing.
+  - type: input
+    id: versions
+    attributes:
+      label: Kilohertz version and build, macOS version and Mac chip
+      placeholder: "0.3.0 (12), macOS 15.5, Apple M2"
+    validations:
+      required: true
+  - type: input
+    id: output
+    attributes:
+      label: Output device, connection and selection
+      placeholder: "MacBook Pro speakers, System Default"
+    validations:
+      required: true
+  - type: dropdown
+    id: trigger
+    attributes:
+      label: What happened just before the issue?
+      options:
+        - A track ended naturally
+        - I skipped or selected a song
+        - I paused or resumed
+        - The output changed or reconnected
+        - Music or Kilohertz launched
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: rates
+    attributes:
+      label: What did the Kilohertz menu show?
+      description: Include the previous rate, Music, Output and the status line. Did Check Current Track help?
+      placeholder: "Started at 96 kHz. Music showed 44.1 kHz, Output stayed at 96 kHz."
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce and relevant settings
+      description: Include whether Monitor Only, direct Music access or bit-depth switching was enabled.
+    validations:
+      required: true

@@ -119,12 +119,23 @@ enum Playback {
     @MainActor
     static func observe(
         since: Date?, switchDepth: Bool,
+        requestAccess: () async -> Bool = { true },
         currentTrack: () async -> MusicReply,
         latestReport: @escaping @MainActor (Date) async -> PlaybackReport?,
         isCurrent: () -> Bool = { true },
-        waitUntil: @escaping @MainActor (Duration) async throws -> Void,
+        waitUntil: (@MainActor (Duration) async throws -> Void)? = nil,
         publish: (Observation) -> Void
     ) async {
+        // Start the probe schedule after consent. A slow first response must
+        // neither exhaust the observation window nor trigger a burst of reads.
+        guard !Task.isCancelled, isCurrent() else { return }
+        let canRead = await requestAccess()
+        guard !Task.isCancelled, isCurrent() else { return }
+        let start = ContinuousClock.now
+        let wait: @MainActor (Duration) async throws -> Void = waitUntil ?? { offset in
+            try await Task.sleep(until: start + offset, clock: .continuous)
+        }
+
         // Music can start in stereo and upgrade to lossless without another
         // player event. Space out the later probes, even after a valid rate.
         let initialWindow = 8_000
@@ -152,7 +163,7 @@ enum Playback {
                 while let offset = remaining.next() {
                     if bufferingChecks.contains(offset), reply != .playing(nil), reply != .idle { continue }
                     group.addTask {
-                        do { try await waitUntil(.milliseconds(offset)) } catch { return .cancelled }
+                        do { try await wait(.milliseconds(offset)) } catch { return .cancelled }
                         return .readMusic(offset)
                     }
                     return
@@ -167,7 +178,7 @@ enum Playback {
                 switch check {
                 case .cancelled: return
                 case .readMusic(let offset):
-                    reply = await currentTrack()
+                    reply = canRead ? await currentTrack() : .unavailable
                     guard !Task.isCancelled, isCurrent() else { return }
                     if reply == .idle, since == nil || published != nil || offset >= initialWindow {
                         publish(.idle)

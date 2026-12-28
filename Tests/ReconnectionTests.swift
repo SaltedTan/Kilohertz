@@ -35,6 +35,32 @@ private final class SimulatedHardware: OutputHardware {
 
 @MainActor
 final class ReconnectionTests: XCTestCase {
+    func testAnotherSwitcherBlocksWritesUntilItQuits() async {
+        let hardware = SimulatedHardware()
+        hardware.outputs = [hardware.speakers]
+        let suite = "KilohertzTests.\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var otherAppRunning = true
+        let output = OutputDevices(hardware: hardware, defaults: defaults, hasConflict: { otherAppRunning })
+        var verified = [Int]()
+        output.onVerified = { verified.append($0.rate) }
+
+        output.updateSource(.init(rate: 44_100), status: nil)
+        await output.verification?.value
+        XCTAssertTrue(output.isMonitoring)
+        XCTAssertTrue(hardware.writes.isEmpty)
+        XCTAssertTrue(verified.isEmpty)
+
+        otherAppRunning = false
+        output.checkForConflict()
+        output.updateSource(.init(rate: 44_100), status: nil)
+        await output.verification?.value
+        XCTAssertFalse(output.isMonitoring)
+        XCTAssertEqual(hardware.writes.map(\.1.rate), [44_100])
+        XCTAssertEqual(verified, [44_100])
+    }
+
     private func makeOutput(_ hardware: SimulatedHardware) -> OutputDevices {
         let suite = "KilohertzTests.\(UUID())"
         let defaults = UserDefaults(suiteName: suite)!

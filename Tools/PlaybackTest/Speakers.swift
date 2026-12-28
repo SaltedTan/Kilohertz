@@ -47,9 +47,10 @@ struct Speakers {
     }
 
     init(rates: [Int]) throws {
-        let bundle = "local.kilohertz.player"
-        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: bundle)
-        guard apps.count == 1, let app = apps.first,
+        let apps = ["io.github.saltedtan.kilohertz", "local.kilohertz.player"].flatMap {
+            NSRunningApplication.runningApplications(withBundleIdentifier: $0)
+        }
+        guard apps.count == 1, let app = apps.first, let bundle = app.bundleIdentifier,
               let music = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").first else {
             throw Failure("Start Music and exactly one copy of Kilohertz first.")
         }

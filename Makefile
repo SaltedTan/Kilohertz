@@ -3,14 +3,18 @@ BUILD = .build/xcode
 APP = $(BUILD)/Build/Products/Release/Kilohertz.app
 DIST ?= dist
 
-.PHONY: build test test-replay test-live test-skip test-stress test-preflight diagnose monitor
+.PHONY: build package test test-replay test-live test-skip test-stress test-preflight diagnose monitor
 
 build:
 	xcodebuild -project $(PROJECT) -scheme Kilohertz -destination 'generic/platform=macOS' \
 		-configuration Release -derivedDataPath "$(CURDIR)/$(BUILD)" \
+		-onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
 		CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO build
 	ditto "$(APP)" "$(DIST)/Kilohertz.app"
 	codesign --verify --strict "$(DIST)/Kilohertz.app"
+
+package: build
+	Tools/PackageBeta.sh "$(DIST)/Kilohertz.app" "$(DIST)"
 
 test:
 	swift test
