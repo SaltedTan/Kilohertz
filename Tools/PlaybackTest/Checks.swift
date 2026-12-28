@@ -9,6 +9,8 @@ struct Fixture: Decodable {
     let playlist: String
     let rates: [Int]
     var firstTrack: Int? = nil
+    var outputRates: [Int]? = nil
+    var expected: [Int] { outputRates ?? rates }
     var start: Int { firstTrack ?? 1 }
 
     static func load(from url: URL) throws -> Fixture {
@@ -25,6 +27,9 @@ struct Fixture: Decodable {
         guard !playlist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, (2...100).contains(rates.count),
               rates.allSatisfy({ (8_000...768_000).contains($0) }), Set(rates).count > 1 else {
             throw Failure("Specify a playlist and 2–100 track rates in Hz, including at least two different rates.")
+        }
+        guard expected.count == rates.count, expected.allSatisfy({ (8_000...768_000).contains($0) }) else {
+            throw Failure("Provide one outputRates value in Hz for each track.")
         }
     }
 }
@@ -58,7 +63,7 @@ struct Player {
 
     func checkOriginal(output: Int) throws {
         guard state == "paused", track != "-", !track.isEmpty, rate == output, rate > 0 else {
-            throw Failure("Pause a library song with a known rate matching the built-in output before testing.")
+            throw Failure("Pause a library song with a known rate matching the test output before testing.")
         }
     }
 

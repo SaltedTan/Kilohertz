@@ -3,7 +3,7 @@ BUILD = .build/xcode
 APP = $(BUILD)/Build/Products/Release/Kilohertz.app
 DIST ?= dist
 
-.PHONY: build package test test-replay test-live test-skip test-stress test-preflight diagnose monitor
+.PHONY: build package test test-replay test-dac test-live test-skip test-stress test-preflight test-reconnect diagnose monitor
 
 build:
 	xcodebuild -project $(PROJECT) -scheme Kilohertz -destination 'generic/platform=macOS' \
@@ -22,7 +22,10 @@ test:
 test-replay:
 	swift test --filter RecordedPlaybackTests
 
-test-live test-skip test-stress test-preflight:
+test-dac:
+	swift test --filter DACRunnerTests
+
+test-live test-skip test-stress test-preflight test-reconnect:
 	swift run PlaybackTest $(patsubst test-%,%,$@)
 
 diagnose: build

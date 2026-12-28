@@ -10,6 +10,19 @@ protocol PlaybackIO: AnyObject {
     func music(_ arguments: String...) throws -> String
 }
 
+extension PlaybackIO {
+    // While Music buffers, retry incomplete snapshots, never playback commands.
+    func player() throws -> Player {
+        for _ in 0..<2 {
+            let reply = try music("state")
+            if let state = try? Player(reply) { return state }
+            let next = now + 0.08
+            while now < next { try pump() }
+        }
+        return try Player(music("state"))
+    }
+}
+
 @MainActor
 final class Session {
     private let io: any PlaybackIO
@@ -24,31 +37,19 @@ final class Session {
         self.fixture = fixture
     }
 
-    private func player() throws -> Player {
-        // Music can briefly return incomplete track properties while buffering.
-        // Retry parsing fresh snapshots only. Never retry a playback command.
-        for _ in 0..<2 {
-            let reply = try io.music("state")
-            if let state = try? Player(reply) { return state }
-            let next = io.now + 0.08
-            while io.now < next { try io.pump() }
-        }
-        return try Player(io.music("state"))
-    }
-
-    private func settle(track: String, rate: Int, timeout: Double = 28) throws {
+    private func settle(track: String, rate: Int, expectedOutput: Int, timeout: Double = 28) throws {
         let deadline = io.now + timeout
         var matched: Double?
         var last: Player?
         while io.now < deadline {
-            let state = try player()
+            let state = try io.player()
             if io.restoring, last?.track == track, state.track != track {
                 throw Failure("Music advanced during restoration.")
             }
             last = state
             guard state.silent else { throw Failure("Music was no longer silent during the test.") }
             let output = try io.read()
-            if state.state == "playing", state.track == track, state.rate == rate, output == rate {
+            if state.state == "playing", state.track == track, state.rate == rate, output == expectedOutput {
                 let since = max(matched ?? io.now, io.trace.changes.last?.time ?? 0)
                 if io.now - since >= 0.8 { return }
                 matched = since
@@ -58,7 +59,7 @@ final class Session {
             let next = io.now + 0.2
             while io.now < next { try io.pump() }
         }
-        throw Failure("Expected \(rate) Hz. Music reported \(last?.rate ?? 0) Hz, correct track: \(last?.track == track), output: \(try io.read()) Hz.")
+        throw Failure("Expected Music \(rate) Hz and output \(expectedOutput) Hz. Music reported \(last?.rate ?? 0) Hz, correct track: \(last?.track == track), output: \(try io.read()) Hz.")
     }
 
     private func start(_ i: Int) throws {
@@ -67,11 +68,12 @@ final class Session {
 
     private func select(_ i: Int) throws {
         try start(i)
-        try settle(track: tracks[i], rate: fixture.rates[i])
+        try settle(track: tracks[i], rate: fixture.rates[i], expectedOutput: fixture.expected[i])
     }
 
     private func transitions(_ count: Int, natural: Bool) throws {
         var times = [Int]()
+        var observedFallback = false
         var index = 0
         try select(index)
         for step in 1...count {
@@ -79,7 +81,7 @@ final class Session {
                 index = 0
                 try select(index) // Rearming a short playlist isn't a scored transition.
             }
-            let from = fixture.rates[index]
+            let from = fixture.expected[index]
             io.trace = Trace(initial: try io.read())
             guard io.trace.initial == from else { throw Failure("Output drifted before transition \(step).") }
             if natural {
@@ -88,14 +90,21 @@ final class Session {
                 try start(index + 1)
             }
             index += 1
-            let to = fixture.rates[index]
-            try settle(track: tracks[index], rate: to, timeout: 33)
+            let to = fixture.expected[index]
+            try settle(track: tracks[index], rate: fixture.rates[index], expectedOutput: to, timeout: 33)
+            let label = "PASS \(step)/\(count)  Music \(fixture.rates[index]) Hz  output"
             if let ms = try io.trace.check(to: to) {
                 times.append(ms)
-                log("PASS \(step)/\(count)  \(from) → \(to) Hz  \(ms) ms")
+                log("\(label) \(from) → \(to) Hz  \(ms) ms")
             } else {
-                log("PASS \(step)/\(count)  \(to) Hz unchanged")
+                // Two different source rates may intentionally use one DAC rate.
+                if fixture.rates[index - 1] != fixture.rates[index] { observedFallback = true }
+                log("\(label) \(to) Hz unchanged")
             }
+        }
+        if times.isEmpty, observedFallback {
+            log("Output stayed at the expected fallback rate. No switch timings.")
+            return
         }
         guard let value = median(times), let shortest = times.min(), let longest = times.max() else {
             throw Failure("No rate changes were exercised.")
@@ -111,13 +120,13 @@ final class Session {
             let final = step.isMultiple(of: 2) ? min(start + 2, tracks.count - 1) : start
             io.trace = Trace(initial: try io.read())
             _ = try io.music("burst", list, String(fixture.start + final), tracks[final])
-            let paused = try player()
+            let paused = try io.player()
             guard paused.silent, paused.state == "paused" else { throw Failure("Music didn't pause after the skip.") }
             let resume = io.now + 0.5
             while io.now < resume { try io.pump() }
             let eventsBeforeResume = io.trace.playing.count
             _ = try io.music("resume")
-            try settle(track: tracks[final], rate: fixture.rates[final])
+            try settle(track: tracks[final], rate: fixture.rates[final], expectedOutput: fixture.expected[final])
             guard io.trace.playing.count > eventsBeforeResume else { throw Failure("No playing notification after the burst.") }
             log("PASS \(step)/\(count)  rapid skip, pause and resume → \(io.trace.rate) Hz")
         }
@@ -127,13 +136,13 @@ final class Session {
         io.restoring = true
         var failure: Error?
         do {
-            let state = try player()
+            let state = try io.player()
             let output = try io.read()
             if !state.sameSelection(as: saved) || output != saved.rate {
                 _ = try io.music("mute")
                 do {
                     _ = try io.music("restore", saved.track, saved.playlist)
-                    try settle(track: saved.track, rate: saved.rate, timeout: 15)
+                    try settle(track: saved.track, rate: saved.rate, expectedOutput: saved.rate, timeout: 15)
                 } catch {
                     // A stalled stream can cause Music to skip through its queue.
                     // Stop that queue and select just the saved song once.
@@ -151,19 +160,20 @@ final class Session {
         while io.now < deadline {
             let next = io.now + 0.25
             while io.now < next { try io.pump() }
-            if try player().restored(saved), try io.read() == saved.rate {
+            if try io.player().restored(saved), try io.read() == saved.rate {
                 log("Restored the paused song, position, volume and \(saved.rate) Hz output.")
                 return
             }
         }
-        throw Failure("Check the original song, position, volume and speaker rate.")
+        throw Failure("Check the original song, position, volume and output rate.")
     }
 
     func run(_ mode: String, count: Int) throws {
+        try fixture.validate()
         if mode == "live" && fixture.start != 1 {
             throw Failure("Natural playback needs a playlist starting at track 1. Use test-skip for another starting track.")
         }
-        let saved = try player()
+        let saved = try io.player()
         try saved.checkOriginal(output: io.read())
         guard try io.music("can-restore", saved.track, saved.playlist) == saved.track else {
             throw Failure("The paused song cannot be restored from your library.")
@@ -178,13 +188,13 @@ final class Session {
         }
         log("Preflight passed. \(tracks.count) playlist entries, output \(io.trace.rate) Hz.")
         if mode == "preflight" { return }
-        guard try player().restored(saved), try io.read() == saved.rate else {
+        guard try io.player().restored(saved), try io.read() == saved.rate else {
             throw Failure("Music or the output changed while preparing the test.")
         }
         var failure: Error?
         do {
             _ = try io.music("mute")
-            guard try player().silent else { throw Failure("Music did not confirm mute or zero volume.") }
+            guard try io.player().silent else { throw Failure("Music did not confirm mute or zero volume.") }
             if mode == "stress" { try stress(count) } else { try transitions(count, natural: mode == "live") }
         } catch {
             failure = error

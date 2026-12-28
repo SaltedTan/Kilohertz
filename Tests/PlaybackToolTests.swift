@@ -2,8 +2,9 @@ import XCTest
 @testable import PlaybackTest
 
 @MainActor
-private final class SimulatedPlayer: PlaybackIO {
-    let rates = [44_100, 96_000, 48_000]
+final class SimulatedPlayer: PlaybackIO {
+    var rates = [44_100, 96_000, 48_000]
+    var outputRates: [Int]?
     var now = 0.0
     var trace = Trace(initial: 44_100)
     var restoring = false
@@ -21,16 +22,20 @@ private final class SimulatedPlayer: PlaybackIO {
     var skipDuringRestore = false
     var failSeek = false
     var wrongTrack = false
+    var disconnectOnSeek = false
     var incompleteReplies = 0
     private var pending: Double?
 
-    func read() -> Int { output }
+    func read() throws -> Int {
+        if disconnectOnSeek, commands.contains("seek") { throw Failure("Output disconnected.") }
+        return output
+    }
 
     func pump() {
         now += 0.02
         if let pending, now >= pending {
             self.pending = nil
-            output = rates[track]
+            output = (outputRates ?? rates)[track]
             trace.sample(output, at: now)
         }
     }
