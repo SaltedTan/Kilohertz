@@ -53,14 +53,20 @@ final class ReconnectionTests: XCTestCase {
         var verified = [Int]()
         output.onVerified = { verified.append($0.rate) }
 
-        for (previous, next, ready) in [(44_100, 96_000, 5_500), (96_000, 44_100, 1_200)] {
+        // The last track starts at 48 kHz and upgrades in place. Both changes
+        // should be verified without a second player event or manual refresh.
+        for (initial, next, ready) in [(44_100, 96_000, 5_500), (96_000, 44_100, 1_200),
+                                      (48_000, 96_000, 8_949)] {
             var elapsed = Duration.zero
             output.updateSource(nil, status: "Checking Music…")
             await Playback.observe(
                 since: .now, switchDepth: false,
-                currentTrack: { .playing(elapsed < .milliseconds(ready) ? previous : next) },
+                currentTrack: { .playing(elapsed < .milliseconds(ready) ? initial : next) },
                 latestReport: { _ in nil },
-                waitUntil: { elapsed = $0 },
+                waitUntil: { offset in
+                    await output.verification?.value
+                    elapsed = offset
+                },
                 publish: {
                     guard case .format(let format) = $0 else { return XCTFail("Expected a playing track") }
                     output.updateSource(format, status: nil)
@@ -71,8 +77,8 @@ final class ReconnectionTests: XCTestCase {
             XCTAssertEqual(output.source?.rate, next)
             XCTAssertNil(output.status)
         }
-        XCTAssertEqual(hardware.writes.map(\.1.rate), [96_000, 44_100])
-        XCTAssertEqual(verified, [96_000, 44_100])
+        XCTAssertEqual(hardware.writes.map(\.1.rate), [96_000, 44_100, 48_000, 96_000])
+        XCTAssertEqual(verified, [96_000, 44_100, 48_000, 96_000])
     }
 
     func testAutomaticCheckRecoversWhenSpeakersIgnoreTheFirstWrite() async {

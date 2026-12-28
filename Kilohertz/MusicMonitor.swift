@@ -110,6 +110,7 @@ final class MusicMonitor {
     }
 
     func refresh(since: Date? = nil) {
+        let start = ContinuousClock.now
         pending?.cancel()
         guard let music = Self.musicApplication else {
             log.info("No running Music application")
@@ -125,7 +126,6 @@ final class MusicMonitor {
                 options: .userInitiatedAllowingIdleSystemSleep, reason: "Match Music playback to the selected output"
             )
             defer { ProcessInfo.processInfo.endActivity(activity) }
-            let start = ContinuousClock.now
             log.info("Starting Music checks, player event=\(since != nil)")
             await Playback.observe(
                 since: since, switchDepth: output.switchDepth,
@@ -147,7 +147,8 @@ final class MusicMonitor {
             ) { observation in
                 switch observation {
                 case .format(let format):
-                    log.info("Applying Music rate=\(format.rate) Hz")
+                    let elapsed = Int(start.duration(to: .now) / .milliseconds(1))
+                    log.info("Applying Music rate=\(format.rate) Hz after \(elapsed) ms")
                     output.updateSource(format, status: nil)
                 case .idle: output.updateSource(nil, status: "Waiting for playback")
                 case .unavailable:

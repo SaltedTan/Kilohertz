@@ -78,46 +78,102 @@ enum Playback {
         case unavailable
     }
 
+    private enum Check {
+        case readMusic(Int)
+        case report(PlaybackReport?)
+        case cancelled
+    }
+
     // Music can announce Playing while a stream is buffering and still return
     // the previous track's valid rate. Publish promptly, then watch for a change.
     @MainActor
     static func observe(
         since: Date?, switchDepth: Bool,
         currentTrack: () async -> MusicReply,
-        latestReport: (Date) async -> PlaybackReport?,
+        latestReport: @escaping @MainActor (Date) async -> PlaybackReport?,
         isCurrent: () -> Bool = { true },
-        waitUntil: (Duration) async throws -> Void,
+        waitUntil: @escaping @MainActor (Duration) async throws -> Void,
         publish: (Observation) -> Void
     ) async {
-        let offsets = since == nil ? [150, 600, 1_600] : [150, 600, 1_600, 2_800, 4_200, 5_900, 8_000]
-        var published: AudioFormat?
-        var report: PlaybackReport?
-        for offset in offsets {
-            do { try await waitUntil(.milliseconds(offset)) } catch { return }
-            guard !Task.isCancelled, isCurrent() else { return }
-            let reply = await currentTrack()
-            guard !Task.isCancelled, isCurrent() else { return }
-            if reply == .idle {
-                if since != nil, published == nil, offset != offsets.last { continue }
-                publish(.idle)
-                return
-            }
-            if let since, !reply.hasRate || switchDepth {
-                report = await latestReport(since)
-                guard !Task.isCancelled, isCurrent() else { return }
-            }
-            if let format = resolve(reply, report: report, since: since) {
-                if format != published {
-                    published = format
-                    publish(.format(format))
+        // Music can start in stereo and upgrade to lossless without another
+        // player event. Space out the later probes, even after a valid rate.
+        let initialWindow = 8_000
+        let offsets = since == nil ? [150, 600, 1_600] :
+            [150, 600, 850, 1_600, 2_800, 4_200, 5_900, initialWindow,
+             9_500, 12_000, 15_000, 19_000, 24_000]
+        let bufferingChecks = since == nil ? [] : [350, 1_150]
+        await withTaskGroup(of: Check.self) { group in
+            defer { group.cancelAll() }
+            var remaining = (offsets + bufferingChecks).sorted().makeIterator()
+            var published: AudioFormat?
+            var pendingReply: MusicReply?
+            var finalReply: MusicReply?
+
+            // Keep one timer and at most one log search in flight per transition.
+            func scheduleNext(after reply: MusicReply) {
+                while let offset = remaining.next() {
+                    if bufferingChecks.contains(offset), reply != .playing(nil) { continue }
+                    group.addTask {
+                        do { try await waitUntil(.milliseconds(offset)) } catch { return .cancelled }
+                        return .readMusic(offset)
+                    }
+                    return
                 }
-                // A playback report is emitted by the running stream itself.
-                if since == nil || !reply.hasRate { return }
-            } else if since == nil && reply == .unavailable {
-                break
             }
+
+            scheduleNext(after: .idle)
+            while let check = await group.next() {
+                guard !Task.isCancelled, isCurrent() else { return }
+                let reply: MusicReply
+                let report: PlaybackReport?
+                switch check {
+                case .cancelled: return
+                case .readMusic(let offset):
+                    reply = await currentTrack()
+                    guard !Task.isCancelled, isCurrent() else { return }
+                    if reply == .idle, since == nil || published != nil || offset >= initialWindow {
+                        publish(.idle)
+                        return
+                    }
+                    // A definitive answer supersedes an older search, even if
+                    // a later probe temporarily returns an unknown rate.
+                    if pendingReply != nil, reply.hasRate || reply == .idle { pendingReply = reply }
+                    if since != nil || reply == .playing(nil) { scheduleNext(after: reply) }
+                    if reply == .idle { continue }
+                    if let since, !reply.hasRate || switchDepth {
+                        // Depth switching needs one combined rate and depth decision.
+                        if pendingReply == nil {
+                            pendingReply = reply
+                            group.addTask { .report(await latestReport(since)) }
+                        } else if offset == offsets.last, published == nil {
+                            finalReply = reply
+                        }
+                        continue
+                    }
+                    report = nil
+                case .report(let result):
+                    guard let pending = pendingReply else { continue }
+                    pendingReply = nil
+                    guard !pending.hasRate || switchDepth else { continue }
+                    reply = pending
+                    report = result
+                }
+                if let format = resolve(reply, report: report, since: since) {
+                    if format != published {
+                        published = format
+                        publish(.format(format))
+                    }
+                    if since == nil || !reply.hasRate { return }
+                } else if let last = finalReply, let since {
+                    // An empty search started before the last check can miss
+                    // a late stream. Take one final snapshot after it finishes.
+                    finalReply = nil
+                    pendingReply = last
+                    group.addTask { .report(await latestReport(since)) }
+                }
+            }
+            if published == nil { publish(.unavailable) }
         }
-        if published == nil { publish(.unavailable) }
     }
 
     static func resolve(_ reply: MusicReply, report: PlaybackReport?, since: Date?) -> AudioFormat? {
