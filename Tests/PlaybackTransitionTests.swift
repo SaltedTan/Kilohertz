@@ -43,23 +43,46 @@ final class PlaybackTransitionTests: XCTestCase {
         XCTAssertEqual(events, [.format(.init(rate: 96_000))])
     }
 
-    func testReportOnlyPlaybackDoesNotWaitForNextProbe() async {
-        var events = [Playback.Observation]()
-        await Playback.observe(
-            since: boundary, switchDepth: false, currentTrack: { .unavailable },
-            latestReport: { date in
-                PlaybackReport(date: date, message:
-                    "fpfs_ReportAudioPlaybackThroughFigLog: [Rendition Lossless] [SampleRate 44100]")
-            },
-            waitUntil: { offset in
-                if offset > .milliseconds(150) {
-                    try await Task.sleep(for: .seconds(2))
-                    XCTFail("A fresh playback report should resolve the rate immediately")
+    func testReportPublishesImmediatelyAndKeepsWatchingForUpgrade() async {
+        for direct in [true, false] {
+            let firstDecision = AsyncStream<Void>.makeStream()
+            let timeout = Task {
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                XCTFail("A fresh playback report should resolve the rate before the next probe")
+                firstDecision.continuation.finish()
+            }
+            defer { timeout.cancel() }
+            var elapsed = Duration.zero
+            var events = [Playback.Observation]()
+            await Playback.observe(
+                since: boundary, switchDepth: false,
+                currentTrack: {
+                    guard direct else { return .unavailable }
+                    if elapsed < .seconds(2) { return .playing(nil) }
+                    if elapsed < .milliseconds(8_949) { return .playing(48_000) }
+                    // A temporary gap after the upgrade must not replay the old report.
+                    return elapsed < .seconds(12) ? .playing(96_000) : .playing(nil)
+                },
+                latestReport: { date in
+                    let upgraded = !direct && elapsed >= .milliseconds(8_949)
+                    let rate = upgraded ? 96_000 : 48_000
+                    return PlaybackReport(date: date.addingTimeInterval(upgraded ? 8.949 : 0.1), message:
+                        "fpfs_ReportAudioPlaybackThroughFigLog: [Rendition Lossless] [SampleRate \(rate)] [BitDepth 24]")
+                },
+                waitUntil: { offset in
+                    if elapsed == .milliseconds(150) { for await _ in firstDecision.stream {} }
+                    elapsed = offset
+                },
+                publish: {
+                    if events.isEmpty { XCTAssertEqual(elapsed, .milliseconds(150)) }
+                    events.append($0)
+                    firstDecision.continuation.finish()
                 }
-            },
-            publish: { events.append($0) }
-        )
-        XCTAssertEqual(events, [.format(.init(rate: 44_100))])
+            )
+            XCTAssertEqual(events, [.format(.init(rate: 48_000, bits: 24)),
+                                    .format(.init(rate: 96_000, bits: direct ? nil : 24))])
+            XCTAssertEqual(elapsed, .seconds(24))
+        }
     }
 
     func testCancellationDiscardsInFlightReportAndTimer() async {

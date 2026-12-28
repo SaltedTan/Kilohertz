@@ -108,6 +108,12 @@ enum Playback {
             var published: AudioFormat?
             var pendingReply: MusicReply?
             var finalReply: MusicReply?
+            var lastReportDate = Date.distantPast
+
+            func startSearch(since boundary: Date, for reply: MusicReply) {
+                pendingReply = reply
+                group.addTask { .report(await latestReport(boundary)) }
+            }
 
             // Keep one timer and at most one log search in flight per transition.
             func scheduleNext(after reply: MusicReply) {
@@ -143,9 +149,8 @@ enum Playback {
                     if let since, !reply.hasRate || switchDepth {
                         // Depth switching needs one combined rate and depth decision.
                         if pendingReply == nil {
-                            pendingReply = reply
-                            group.addTask { .report(await latestReport(since)) }
-                        } else if offset == offsets.last, published == nil {
+                            startSearch(since: since, for: reply)
+                        } else if offset == offsets.last {
                             finalReply = reply
                         }
                         continue
@@ -154,22 +159,31 @@ enum Playback {
                 case .report(let result):
                     guard let pending = pendingReply else { continue }
                     pendingReply = nil
+                    // A search started before the last probe can miss an upgrade.
+                    if let last = finalReply, let since {
+                        finalReply = nil
+                        startSearch(since: since, for: last)
+                    }
+                    // Searches cover the same track boundary. Consume each report
+                    // once so a gap in direct readings can't resurrect an old rate.
+                    if let result, result.date > lastReportDate {
+                        lastReportDate = result.date
+                    } else if !pending.hasRate {
+                        continue
+                    }
                     guard !pending.hasRate || switchDepth else { continue }
                     reply = pending
                     report = result
                 }
                 if let format = resolve(reply, report: report, since: since) {
-                    if format != published {
+                    // Direct replies omit bit depth. Confirming the same rate must
+                    // not cancel verification of a switch started by a report.
+                    let depthChanged = switchDepth && format.bits != nil && format.bits != published?.bits
+                    if format.rate != published?.rate || depthChanged {
                         published = format
                         publish(.format(format))
                     }
-                    if since == nil || !reply.hasRate { return }
-                } else if let last = finalReply, let since {
-                    // An empty search started before the last check can miss
-                    // a late stream. Take one final snapshot after it finishes.
-                    finalReply = nil
-                    pendingReply = last
-                    group.addTask { .report(await latestReport(since)) }
+                    if since == nil { return }
                 }
             }
             if published == nil { publish(.unavailable) }

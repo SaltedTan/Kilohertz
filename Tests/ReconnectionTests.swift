@@ -81,6 +81,43 @@ final class ReconnectionTests: XCTestCase {
         XCTAssertEqual(verified, [96_000, 44_100, 48_000, 96_000])
     }
 
+    func testReportFirstSwitchIsVerifiedBeforeDirectUpgrade() async {
+        let hardware = SimulatedHardware()
+        hardware.outputs = [hardware.speakers]
+        hardware.formats[hardware.speakers.id] = .init(rate: 44_100)
+        hardware.rates = [44_100, 48_000, 96_000]
+        let output = makeOutput(hardware)
+        output.selectedUID = nil
+        var verified = [Int]()
+        output.onVerified = { verified.append($0.rate) }
+
+        var elapsed = Duration.zero
+        await Playback.observe(
+            since: .now, switchDepth: false,
+            currentTrack: {
+                guard output.source != nil else { return .playing(nil) }
+                return .playing(elapsed < .milliseconds(8_949) ? 48_000 : 96_000)
+            },
+            latestReport: { date in
+                PlaybackReport(date: date, message:
+                    "fpfs_ReportAudioPlaybackThroughFigLog: [Rendition Lossless] [SampleRate 48000] [BitDepth 24]")
+            },
+            waitUntil: { offset in
+                if offset >= .seconds(8) { await output.verification?.value }
+                elapsed = offset
+            },
+            publish: {
+                guard case .format(let format) = $0 else { return XCTFail("Expected a playing track") }
+                output.updateSource(format, status: nil)
+            }
+        )
+        await output.verification?.value
+        XCTAssertEqual(hardware.writes.map(\.1.rate), [48_000, 96_000])
+        XCTAssertEqual(verified, [48_000, 96_000])
+        XCTAssertEqual(output.actual?.rate, 96_000)
+        XCTAssertNil(output.status)
+    }
+
     func testAutomaticCheckRecoversWhenSpeakersIgnoreTheFirstWrite() async {
         let hardware = SimulatedHardware()
         hardware.outputs = [hardware.speakers]
