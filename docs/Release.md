@@ -41,7 +41,7 @@ The script refuses to overwrite an existing candidate. Use a different output ro
 ## Before publishing
 
 1. Confirm the intended release commit’s tree (`git rev-parse 'HEAD^{tree}'`) matches the source tree in the manifest. Extract the source ZIP and run the build and offline tests from it.
-2. Check the target repository and branch. The development branch is `fork/main`. Local `main` and the inherited tags belong to upstream. Preserve the original history, attribution and GPLv3 license.
+2. Confirm that `origin/main` points to [SaltedTan/Kilohertz](https://github.com/SaltedTan/Kilohertz) and contains the tested changes. The `losslessswitcher` remote is for fetching upstream history only. Preserve the original history, attribution and GPLv3 license.
 3. Once publication is authorized, use the matching commit for the proposed tag and mark the GitHub release as a **prerelease**. Use the prepared notes and attach all four assets, including the corresponding source and build instructions. Confirm CI passes.
 4. Verify the downloads and checksums. Replace the README’s preview notice with the real release link and update the changelog.
 

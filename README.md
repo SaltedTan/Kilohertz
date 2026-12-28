@@ -80,6 +80,8 @@ To report a missed switch, [open a GitHub issue](https://github.com/SaltedTan/Ki
 
 If your build includes [**Copy Diagnostics**](docs/Switching.md#diagnostics), choose it from the menu just after a missed switch. Review the text before pasting it into the issue. Please omit song names, personal paths and serial numbers.
 
+See [Contributing](CONTRIBUTING.md) to suggest a feature, share a device test or open a pull request. Please [report security vulnerabilities privately](SECURITY.md).
+
 ## Credits and license
 
 Kilohertz is an independent fork of [Vincent Neo’s LosslessSwitcher](https://github.com/vincentneo/LosslessSwitcher). It adds direct Music checks, verifies each switch and lets you monitor rates without changing them.

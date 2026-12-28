@@ -1,0 +1,15 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # The root Package.swift builds the offline tests and playback runner.
+  # The app's dependency lockfile lives in the Xcode project workspace.
+  - package-ecosystem: "swift"
+    directories:
+      - "/"
+      - "/Kilohertz.xcodeproj"
+    schedule:
+      interval: "weekly"
