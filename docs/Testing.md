@@ -16,6 +16,7 @@ Open `Kilohertz.xcodeproj` and select the Kilohertz scheme, or use these command
 | Command | Result |
 | --- | --- |
 | `make test` | Run the Swift tests using simulated devices, playback events and recorded measurements. |
+| `make test-dac` | Exercise the DAC test runner offline with simulated devices and Music. No DAC, playlist, running apps or permissions needed. |
 | `make test-replay` | Replay just the recorded switching decisions and speaker timings offline. |
 | `make build` | Build and verify a locally signed app in `dist/Kilohertz.app`. |
 | `make build DIST=dist/preview` | Build a separate copy in `dist/preview/Kilohertz.app` while the usual copy is running. Quit the running app before opening the new one. |
@@ -75,9 +76,38 @@ Natural playback starts at track 1 because selecting a single song can leave an 
 
 Use `KILOHERTZ_RUNS=1 make test-live` for a quick check. All three playback commands accept 1–100 runs. Timed transitions require the expected song and rate, a Music playing notification, and one observed output change when rates differ or none when they match. The runner samples the output about every 20 ms and reports the time from the last playing notification before each rate change to its first observation. It cannot detect writes that leave the rate unchanged.
 
-On completion, failure or Ctrl-C, the runner tries to restore the paused song, position, Music volume, mute setting and original speaker rate. It relies on Kilohertz to switch back. It cannot reconstruct a custom Playing Next queue. If cleanup fails or you force quit, check Music and the output manually.
+On completion, failure or Ctrl-C, the runner tries to restore the paused song, position, Music volume, mute setting and original output rate. It relies on Kilohertz to switch back. It cannot reconstruct a custom Playing Next queue. If cleanup fails or you force quit, check Music and the output manually.
+
+## Test a wired DAC
+
+**Start with `make test-dac` for an offline run.** It simulates device selection, unsupported rates, playback, cleanup and reconnection. It never contacts Music or changes the audio output.
+
+For a live test, connect a USB, Thunderbolt or FireWire DAC and select it as the macOS default output. In Kilohertz, choose **System Default** or select that same DAC by name. Follow the [speaker test setup](#automate-playback-on-the-built-in-speakers) using the DAC for playback. Start with a paused library song whose rate matches the DAC exactly.
+
+```sh
+KILOHERTZ_OUTPUT=dac make test-preflight
+KILOHERTZ_OUTPUT=dac KILOHERTZ_RUNS=1 make test-skip
+```
+
+Preflight reads the setup. **The second command controls Music and can replace Playing Next.** The same opt-in works with `make test-live` and `make test-stress`. Without it, these commands still require built-in speakers and System Default. Keep the output connected and selected throughout the run. If it changes, the runner stops and tries to pause Music and restore its volume. It avoids starting the saved song on a different output.
+
+### Check a fallback rate
+
+By default every Music rate must be supported. To test a fallback, add `outputRates` to the playlist file with one expected output per song, in Hz. For example, on a DAC that supports only 44.1 and 48 kHz, the second song below should play at 48 kHz. The third should leave the output unchanged.
+
+```json
+{"playlist":"Kilohertz Test","rates":[44100,96000,48000],"outputRates":[44100,48000,48000]}
+```
+
+Choose the expected fallback for your **Prefer Same Rate Family** setting. Preflight rejects unsupported outputs and substitutions for rates the DAC supports directly. The runner checks Music against `rates` and Core Audio against `outputRates` independently. If all songs map to one output rate, the runner verifies that it stays steady and reports no switch timings.
 
 ## Check DAC reconnection
+
+For a guided check, select the built-in speakers as the macOS default and the connected wired DAC **by name** in Kilohertz. Turn off Monitor Only and post-switch scripts. Run `make test-reconnect` and follow the prompts. You control Music and the cable. The runner only reads Music and Core Audio, so playback can be audible. No test playlist is needed.
+
+Play a song until the DAC matches, unplug it when prompted, then play a different song at another rate the DAC supports. Reconnect the same DAC when prompted. Allow up to 60 seconds for each step. The runner checks that the DAC settles at the new rate for at least 0.8 seconds within 10 seconds of returning. It fails if the default output, speaker rate or Kilohertz selection changes. This check measures the observed rate and cannot distinguish a hardware reset to that rate from a Kilohertz switch.
+
+For a manual check without the runner, follow these steps.
 
 1. Choose your DAC by name under **Output Device**. Play a 48 kHz track and confirm the DAC reads 48 kHz in Audio MIDI Setup. Note the built-in speakers’ rate too.
 2. Disconnect the DAC and play a 44.1 kHz track. Kilohertz should show the new Music rate and a disconnected output. The speakers’ rate should stay unchanged.

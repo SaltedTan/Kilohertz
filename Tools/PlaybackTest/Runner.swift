@@ -2,28 +2,31 @@ import AppKit
 
 @MainActor
 final class MacPlayback: PlaybackIO {
-    private let speakers: Speakers
+    let output: PlaybackOutput
     var trace: Trace
     private var interrupted = false
     var restoring = false
     var now: Double { ProcessInfo.processInfo.systemUptime }
 
-    init(rates: [Int]) throws {
-        speakers = try Speakers(rates: rates)
-        trace = Trace(initial: try speakers.read())
+    init(target: OutputTarget) throws {
+        output = try PlaybackOutput(target: target)
+        trace = Trace(initial: try output.read())
     }
 
-    func read() throws -> Int { try speakers.read() }
+    func read() throws -> Int { try output.read() }
 
     func pump() throws {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
         if interrupted && !restoring { throw Failure("Interrupted.") }
-        if !restoring { trace.sample(try speakers.read(), at: now) }
+        if !restoring { trace.sample(try read(), at: now) }
     }
 
     // Pump the main run loop while osascript works so hardware changes and
     // distributed player notifications are timestamped even during a slow query.
     func music(_ arguments: String...) throws -> String {
+        // Don't start another song on a replacement device, even during cleanup.
+        // Always allow the final pause and volume restoration.
+        if arguments.first != "finish" { _ = try read() }
         guard let script = Bundle.module.url(forResource: "Music", withExtension: "applescript") else {
             throw Failure("Missing Music automation script.")
         }
@@ -75,18 +78,26 @@ final class MacPlayback: PlaybackIO {
 struct PlaybackTestCommand {
     @MainActor static func main() {
         do {
-            guard CommandLine.arguments.count == 2, ["live", "skip", "stress", "preflight"].contains(CommandLine.arguments[1]) else {
-                throw Failure("Usage: PlaybackTest live|skip|stress|preflight")
+            guard CommandLine.arguments.count == 2, ["live", "skip", "stress", "preflight", "reconnect"].contains(CommandLine.arguments[1]) else {
+                throw Failure("Usage: PlaybackTest live|skip|stress|preflight|reconnect")
             }
             let mode = CommandLine.arguments[1]
+            let target = try OutputTarget(mode: mode, option: ProcessInfo.processInfo.environment["KILOHERTZ_OUTPUT"])
+            if target == .reconnect {
+                let driver = try MacPlayback(target: target)
+                try driver.monitor {
+                    try checkReconnection(io: driver, readDAC: driver.output.readDAC)
+                }
+                return
+            }
             let fallback = mode == "live" ? 20 : 5
             guard let count = Int(ProcessInfo.processInfo.environment["KILOHERTZ_RUNS"] ?? String(fallback)),
                   (1...100).contains(count) else { throw Failure("KILOHERTZ_RUNS must be 1–100.") }
             let skipFile = ".kilohertz-test-skip.json"
             let useSkipFile = mode == "skip" && FileManager.default.fileExists(atPath: skipFile)
             let fixture = try Fixture.load(from: URL(fileURLWithPath: useSkipFile ? skipFile : ".kilohertz-test.json"))
-            try fixture.validate()
-            let driver = try MacPlayback(rates: fixture.rates)
+            let driver = try MacPlayback(target: target)
+            try target.checkRates(fixture, supported: driver.output.supportedRates())
             try driver.monitor {
                 try Session(fixture: fixture, io: driver).run(mode, count: count)
             }
