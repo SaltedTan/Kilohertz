@@ -14,7 +14,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 Swift Atomics
 https://github.com/apple/swift-atomics
-Copyright (c) 2020 Apple Inc. and the Swift project authors
+Copyright (c) 2020-2025 Apple Inc. and the Swift project authors
 Apache License 2.0 with Runtime Library Exception
 
                                  Apache License
