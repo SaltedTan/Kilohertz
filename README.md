@@ -13,13 +13,25 @@ This English-language fork of [LosslessSwitcher](https://github.com/vincentneo/L
 1. Open Kilohertz with Music running. Allow macOS Automation access to Music when prompted. Kilohertz reads the playback state and current track’s sample rate.
 2. Leave **Output Device → System Default** selected, or choose a specific output. If a selected DAC disconnects, Kilohertz waits for it to return.
 3. Check the source and output in the menu. **Monitor Only** prevents hardware changes and script execution. Kilohertz automatically suspends writes while the original LosslessSwitcher is running. Quit the original app to let Kilohertz switch, or turn on Monitor Only before quitting it to continue observing.
-4. Play a 48 kHz track, a 44.1 kHz track, then the first track again. Check the Lossless badge for the playing track and compare the format in **Audio MIDI Setup → Window → Show Audio Devices**. Try both skipping and a natural transition.
+4. With the Mac’s speakers selected, alternate between two supported rates, such as 44.1 and 96 kHz. Let each song play for ten seconds. Check the Lossless badge for the playing track and compare the format in **Audio MIDI Setup → Window → Show Audio Devices**. Try both skipping and a natural transition.
 
 If the rate is missing, open **System Settings → Privacy & Security → Automation**, check Music access for Kilohertz, then choose **Check Current Track**. To avoid requesting Automation entirely, start with `make monitor` as described below.
 
+## Check DAC reconnection
+
+1. Choose your DAC by name under **Output Device**. Play a 48 kHz track and confirm the DAC reads 48 kHz in Audio MIDI Setup. Note the built-in speakers’ rate too.
+2. Disconnect the DAC and play a 44.1 kHz track. Kilohertz should show the new Music rate and a disconnected output. The speakers’ rate should stay unchanged.
+3. Reconnect the DAC while the track plays. If it supports 44.1 kHz, both Kilohertz and Audio MIDI Setup should show that rate without another skip or manual refresh.
+
+Kilohertz remembers the selected device by its Core Audio unique identifier. If the DAC takes time to report its format or supported rates, Kilohertz retries for about five seconds and continues listening for device changes. **System Default** follows the macOS output instead. Choosing a DAC in Kilohertz controls which device gets rate changes. It leaves playback routing to macOS and Music.
+
 ## How it works
 
-A Music player notification starts a short series of checks. Each new event cancels the previous lookup. Kilohertz asks Music for the current track’s rate and ignores decoder setup and preloading messages.
+A Music player notification starts a short series of checks. Music can still report the previous song’s rate while the next stream buffers. Kilohertz uses the first available rate promptly and rechecks for up to eight seconds. Identical readings leave ongoing hardware verification alone. Each new player event cancels the previous checks. Decoder setup and preloading messages are ignored.
+
+If Core Audio rejects a request or the new format does not take effect, Kilohertz waits 700 ms and reads the output again. It retries once if the same device still needs the change. Pausing, changing tracks, selecting another output or enabling Monitor Only cancels pending work.
+
+For troubleshooting, the macOS unified log records player events, rate decisions, Core Audio requests and readbacks. To inspect recent checks without launching another copy, run `/usr/bin/log show --last 5m --info --style compact --predicate 'process == "Kilohertz" AND subsystem == "local.kilohertz.player"'`. A zero rate in the log means the reading was unavailable.
 
 When Music returns no rate or bit depth is requested, Kilohertz looks for a recent Core Media playback report from the running Music process. Reports can arrive just before the track-change notification. Kilohertz limits the search to the current transition and never replays old reports on launch. An unavailable rate leaves the output unchanged. This fallback depends on macOS logging access and undocumented report fields that can change between releases. It requires no private logging profile. Kilohertz does not store track names.
 
@@ -37,10 +49,11 @@ Use Xcode 16 or later with the macOS SDK. Open `Kilohertz.xcodeproj` and select 
 | --- | --- |
 | `make test` | Run the Swift tests using simulated devices and playback events. |
 | `make build` | Build and verify a locally signed app in `dist/Kilohertz.app`. |
+| `make build DIST=dist/preview` | Build a separate copy in `dist/preview/Kilohertz.app` while the usual copy is running. Quit the running app before opening the new one. |
 | `make diagnose` | Print the default output, supported rates and up to 30 minutes of historical Music playback reports. No audio changes. |
 | `make monitor` | Start a read-only menu bar session and print observations as tracks change. This mode skips Automation and locks out device writes. Quit Kilohertz to end the session. |
 
-The app uses [SimplyCoreAudio](https://github.com/rnine/SimplyCoreAudio) and its Swift Atomics dependency. SwiftPM tests exercise the same code in [Playback.swift](Kilohertz/Logic/Playback.swift) that Xcode builds into the app. See the [icon design notes](DESIGN.md) for the editable Icon Composer layers, menu bar mark and PNG export instructions.
+The app uses [SimplyCoreAudio](https://github.com/rnine/SimplyCoreAudio) and its Swift Atomics dependency. SwiftPM tests exercise the app’s [playback decisions](Kilohertz/Logic/Playback.swift) and [output controller](Kilohertz/Logic/OutputDevices.swift) with simulated hardware in place of [Core Audio](Kilohertz/CoreAudioOutput.swift). See the [icon design notes](DESIGN.md) for the editable Icon Composer layers, menu bar mark and PNG export instructions.
 
 For distribution, replace the local bundle identifier and configure your own signing team and notarization. Rebuilding an ad hoc signed app may cause macOS to request Automation access again.
 

@@ -72,6 +72,54 @@ struct PlaybackReport {
 }
 
 enum Playback {
+    enum Observation: Equatable {
+        case format(AudioFormat)
+        case idle
+        case unavailable
+    }
+
+    // Music can announce Playing while a stream is buffering and still return
+    // the previous track's valid rate. Publish promptly, then watch for a change.
+    @MainActor
+    static func observe(
+        since: Date?, switchDepth: Bool,
+        currentTrack: () async -> MusicReply,
+        latestReport: (Date) async -> PlaybackReport?,
+        isCurrent: () -> Bool = { true },
+        waitUntil: (Duration) async throws -> Void,
+        publish: (Observation) -> Void
+    ) async {
+        let offsets = since == nil ? [150, 600, 1_600] : [150, 600, 1_600, 2_800, 4_200, 5_900, 8_000]
+        var published: AudioFormat?
+        var report: PlaybackReport?
+        for offset in offsets {
+            do { try await waitUntil(.milliseconds(offset)) } catch { return }
+            guard !Task.isCancelled, isCurrent() else { return }
+            let reply = await currentTrack()
+            guard !Task.isCancelled, isCurrent() else { return }
+            if reply == .idle {
+                if since != nil, published == nil, offset != offsets.last { continue }
+                publish(.idle)
+                return
+            }
+            if let since, !reply.hasRate || switchDepth {
+                report = await latestReport(since)
+                guard !Task.isCancelled, isCurrent() else { return }
+            }
+            if let format = resolve(reply, report: report, since: since) {
+                if format != published {
+                    published = format
+                    publish(.format(format))
+                }
+                // A playback report is emitted by the running stream itself.
+                if since == nil || !reply.hasRate { return }
+            } else if since == nil && reply == .unavailable {
+                break
+            }
+        }
+        if published == nil { publish(.unavailable) }
+    }
+
     static func resolve(_ reply: MusicReply, report: PlaybackReport?, since: Date?) -> AudioFormat? {
         // A snapshot taken at startup has no known track boundary. Never replay a historical rate.
         let fresh = report.flatMap { item in
@@ -128,7 +176,8 @@ extension OutputPlan {
     @MainActor
     func execute(
         allowed: () -> Bool, write: (AudioFormat) -> Bool, read: () -> AudioFormat?,
-        delays: [Duration] = [.milliseconds(100), .milliseconds(300), .milliseconds(600)]
+        delays: [Duration] = [.milliseconds(100), .milliseconds(300), .milliseconds(600)],
+        retryDelay: Duration? = nil
     ) async -> Result {
         guard !Task.isCancelled, allowed() else { return .skipped }
         let target: AudioFormat
@@ -138,15 +187,25 @@ extension OutputPlan {
         case .nominal(let hz): target = AudioFormat(rate: hz)
         case .physical(let format): target = format
         }
-        guard write(target) else { return .rejected }
-        for delay in delays {
-            do { try await Task.sleep(for: delay) } catch { return .skipped }
-            guard !Task.isCancelled, allowed() else { return .skipped }
-            if let actual = read(), actual.rate == target.rate,
-               target.bits == nil || target.bits == actual.bits {
-                return .verified(actual)
+        func matches(_ actual: AudioFormat) -> Bool {
+            actual.rate == target.rate && (target.bits == nil || target.bits == actual.bits)
+        }
+        let accepted = write(target)
+        if accepted {
+            for delay in delays {
+                do { try await Task.sleep(for: delay) } catch { return .skipped }
+                guard !Task.isCancelled, allowed() else { return .skipped }
+                if let actual = read(), matches(actual) { return .verified(actual) }
             }
         }
-        return .unconfirmed
+        // A route can be busy while Music starts its stream. Before a single
+        // retry, let any delayed change settle and revalidate the live output.
+        let failure: Result = accepted ? .unconfirmed : .rejected
+        guard let retryDelay else { return failure }
+        do { try await Task.sleep(for: retryDelay) } catch { return .skipped }
+        guard !Task.isCancelled, allowed() else { return .skipped }
+        guard let actual = read() else { return failure }
+        if matches(actual) { return accepted ? .verified(actual) : .skipped }
+        return await execute(allowed: allowed, write: write, read: read, delays: delays, retryDelay: nil)
     }
 }

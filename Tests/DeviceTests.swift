@@ -3,6 +3,65 @@ import XCTest
 
 final class DeviceTests: XCTestCase {
     @MainActor
+    func testAutomaticSwitchRetriesOnceWhenSpeakersStayAt96kHz() async {
+        for firstAccepted in [false, true] {
+            var writes = [Int]()
+            var speakers = AudioFormat(rate: 96_000)
+            let result = await OutputPlan.nominal(44_100).execute(
+                allowed: { true },
+                write: { target in
+                    writes.append(target.rate)
+                    if writes.count == 1 { return firstAccepted }
+                    speakers = target
+                    return true
+                },
+                read: { speakers }, delays: [.zero], retryDelay: .zero
+            )
+            XCTAssertEqual(writes, [44_100, 44_100])
+            XCTAssertEqual(result, .verified(.init(rate: 44_100)))
+        }
+    }
+
+    @MainActor
+    func testLateReadbackPreventsDuplicateWrite() async {
+        var writes = 0
+        var readings = [AudioFormat(rate: 96_000), AudioFormat(rate: 44_100)]
+        let result = await OutputPlan.nominal(44_100).execute(
+            allowed: { true },
+            write: { _ in writes += 1; return true },
+            read: { readings.removeFirst() }, delays: [.zero], retryDelay: .zero
+        )
+        XCTAssertEqual(writes, 1)
+        XCTAssertEqual(result, .verified(.init(rate: 44_100)))
+    }
+
+    @MainActor
+    func testRouteChangePreventsRetry() async {
+        var current = true
+        var writes = 0
+        let result = await OutputPlan.nominal(44_100).execute(
+            allowed: { current },
+            write: { _ in writes += 1; current = false; return false },
+            read: { XCTFail("Reading a different output"); return nil },
+            delays: [.zero], retryDelay: .zero
+        )
+        XCTAssertEqual(result, .skipped)
+        XCTAssertEqual(writes, 1)
+    }
+
+    @MainActor
+    func testPersistentMismatchStopsAfterSecondRequest() async {
+        var writes = 0
+        let result = await OutputPlan.nominal(44_100).execute(
+            allowed: { true },
+            write: { _ in writes += 1; return true },
+            read: { .init(rate: 96_000) }, delays: [.zero], retryDelay: .zero
+        )
+        XCTAssertEqual(writes, 2)
+        XCTAssertEqual(result, .unconfirmed)
+    }
+
+    @MainActor
     func testWaitsForHardwareAndReadsBackActualBitDepth() async {
         var writes = [AudioFormat]()
         var responses = [AudioFormat(rate: 48_000), AudioFormat(rate: 44_100, bits: 32)]

@@ -1,5 +1,8 @@
 import AppKit
 import Combine
+import OSLog
+
+private let log = Logger(subsystem: "local.kilohertz.player", category: "Playback")
 
 // Query the player outside the UI thread. Serializing lookups also prevents
 // concurrent Automation prompts during a burst of track notifications.
@@ -34,6 +37,10 @@ private actor MusicReader {
         }
     }
 
+}
+
+// A slow log query for a cancelled transition must not hold up direct Music reads.
+private actor ReportReader {
     func latestReport(pid: pid_t, since: Date) -> PlaybackReport? {
         guard !Task.isCancelled else { return nil }
         return try? Console.reports(pid: pid, since: since).last
@@ -43,15 +50,18 @@ private actor MusicReader {
 @MainActor
 final class MusicMonitor {
     private let reader = MusicReader()
+    private let reports = ReportReader()
     private let output: OutputDevices
     private var subscriptions = Set<AnyCancellable>()
     private var pending: Task<Void, Never>?
     private var lastEvent: Date?
 
-    static var musicPID: pid_t? {
+    private static var musicApplication: NSRunningApplication? {
         NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music")
-            .first?.processIdentifier
+            .first { !$0.isTerminated }
     }
+
+    static var musicPID: pid_t? { musicApplication?.processIdentifier }
 
     init(output: OutputDevices) {
         self.output = output
@@ -84,6 +94,7 @@ final class MusicMonitor {
     }
 
     private func playerEvent(playing: Bool) {
+        log.info("Player event, playing=\(playing)")
         let now = Date()
         let previous = lastEvent
         lastEvent = now
@@ -100,37 +111,53 @@ final class MusicMonitor {
 
     func refresh(since: Date? = nil) {
         pending?.cancel()
-        guard let pid = Self.musicPID else {
+        guard let music = Self.musicApplication else {
+            log.info("No running Music application")
             output.updateSource(nil, status: "Waiting for Music")
             return
         }
+        let pid = music.processIdentifier
         output.updateSource(nil, status: "Checking Music…")
-        pending = Task { [output, reader] in
-            let delays = [150, 450, 1_000]
-            for delay in delays {
-                do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
-                let reply = output.readMusicDirectly ? await reader.currentTrack() : .unavailable
-                guard !Task.isCancelled, Self.musicPID == pid else { return }
-                if reply == .idle {
-                    if since != nil && delay != delays.last { continue }
-                    output.updateSource(nil, status: "Waiting for playback")
-                    return
-                }
-                var report: PlaybackReport?
-                if let since, output.switchDepth || !reply.hasRate {
-                    report = await reader.latestReport(pid: pid, since: since)
-                }
-                guard !Task.isCancelled, Self.musicPID == pid else { return }
-                if let format = Playback.resolve(reply, report: report, since: since) {
+        pending = Task { [output, reader, reports] in
+            guard !Task.isCancelled else { return }
+            // Keep the short, timed checks responsive even when the menu is closed.
+            let activity = ProcessInfo.processInfo.beginActivity(
+                options: .userInitiatedAllowingIdleSystemSleep, reason: "Match Music playback to the selected output"
+            )
+            defer { ProcessInfo.processInfo.endActivity(activity) }
+            let start = ContinuousClock.now
+            log.info("Starting Music checks, player event=\(since != nil)")
+            await Playback.observe(
+                since: since, switchDepth: output.switchDepth,
+                currentTrack: {
+                    guard output.readMusicDirectly else { return .unavailable }
+                    let reply = await reader.currentTrack()
+                    log.info("Music reply \(String(describing: reply), privacy: .public), output=\(output.actual?.rate ?? 0) Hz")
+                    return reply
+                },
+                latestReport: { boundary in
+                    let report = await reports.latestReport(pid: pid, since: boundary)
+                    log.info("Playback report=\(report?.format?.rate ?? 0) Hz")
+                    return report
+                },
+                // Track this instance for the whole transition. A new launch or
+                // player event cancels the task, even if a PID is reused.
+                isCurrent: { !music.isTerminated },
+                waitUntil: { try await Task.sleep(until: start + $0, clock: .continuous) }
+            ) { observation in
+                switch observation {
+                case .format(let format):
+                    log.info("Applying Music rate=\(format.rate) Hz")
                     output.updateSource(format, status: nil)
-                    return
+                case .idle: output.updateSource(nil, status: "Waiting for playback")
+                case .unavailable:
+                    let message = output.readMusicDirectly
+                        ? "Rate unavailable · Check Music Automation access"
+                        : "Waiting for the next playback report"
+                    output.updateSource(nil, status: message)
                 }
-                if reply == .unavailable && since == nil { break }
             }
-            let message = output.readMusicDirectly
-                ? "Rate unavailable · Check Music Automation access"
-                : "Waiting for the next playback report"
-            output.updateSource(nil, status: message)
+            log.info("Finished Music checks, cancelled=\(Task.isCancelled), terminated=\(music.isTerminated)")
         }
     }
 }

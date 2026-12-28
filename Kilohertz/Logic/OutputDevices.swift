@@ -1,0 +1,275 @@
+//
+//  OutputDevices.swift
+//  Kilohertz
+//
+//  Created by Vincent Neo on 20/4/22.
+//
+
+import Combine
+import Foundation
+import OSLog
+
+private let outputLog = Logger(subsystem: "local.kilohertz.player", category: "Output")
+
+struct OutputDevice: Equatable, Identifiable {
+    let id: UInt32
+    let uid: String
+    let name: String
+}
+
+@MainActor
+protocol OutputHardware {
+    var outputs: [OutputDevice] { get }
+    var defaultOutputID: UInt32? { get }
+    func read(_ device: OutputDevice) -> AudioFormat?
+    func supportedRates(for device: OutputDevice) -> [Int]
+    func physicalFormats(for device: OutputDevice) -> [AudioFormat]
+    func write(_ format: AudioFormat, to device: OutputDevice) -> Bool
+}
+
+@MainActor
+final class OutputDevices: ObservableObject {
+    private let hardware: any OutputHardware
+    private let defaults: UserDefaults
+    private let readOnly: Bool
+    private let hasConflict: () -> Bool
+    private let recoveryDelays: [Duration]
+    private var waitingForOutput = false
+    private(set) var recovery: Task<Void, Never>?
+    private(set) var verification: Task<Void, Never>?
+    var subscriptions = Set<AnyCancellable>()
+    var onVerified: ((AudioFormat) -> Void)?
+
+    @Published private(set) var devices: [OutputDevice] = []
+    @Published private(set) var device: OutputDevice?
+    @Published private(set) var actual: AudioFormat?
+    @Published private(set) var source: AudioFormat?
+    @Published private(set) var status: String? = "Waiting for Music"
+    @Published private(set) var conflict = false
+
+    @Published var selectedUID: String? {
+        didSet {
+            defaults.set(selectedUID, forKey: Preference.device)
+            reloadDevices()
+        }
+    }
+    @Published var monitorOnly: Bool {
+        didSet {
+            if !readOnly { defaults.set(monitorOnly, forKey: Preference.monitor) }
+            apply()
+        }
+    }
+    @Published var preferFamily: Bool {
+        didSet {
+            defaults.set(preferFamily, forKey: Preference.family)
+            apply()
+        }
+    }
+    @Published var switchDepth: Bool {
+        didSet {
+            defaults.set(switchDepth, forKey: Preference.depth)
+            apply()
+        }
+    }
+    @Published var readMusicDirectly: Bool {
+        didSet {
+            if !readOnly { defaults.set(readMusicDirectly, forKey: Preference.automation) }
+        }
+    }
+
+    var locked: Bool { readOnly }
+    var isMonitoring: Bool { readOnly || monitorOnly || conflict }
+
+    init(hardware: any OutputHardware, defaults: UserDefaults, readOnly: Bool = false,
+         hasConflict: @escaping () -> Bool = { false },
+         recoveryDelays: [Duration] = [.milliseconds(150), .milliseconds(350), .milliseconds(750),
+                                       .milliseconds(1_500), .milliseconds(2_500)]) {
+        self.hardware = hardware
+        self.defaults = defaults
+        self.readOnly = readOnly
+        self.hasConflict = hasConflict
+        self.recoveryDelays = recoveryDelays
+        defaults.register(defaults: [Preference.automation: true])
+        selectedUID = defaults.string(forKey: Preference.device)
+        preferFamily = defaults.bool(forKey: Preference.family)
+        switchDepth = defaults.bool(forKey: Preference.depth)
+        monitorOnly = readOnly || defaults.bool(forKey: Preference.monitor)
+        readMusicDirectly = !readOnly && defaults.bool(forKey: Preference.automation)
+        checkForConflict()
+        reloadDevices()
+    }
+
+    func checkForConflict() {
+        conflict = hasConflict()
+        if conflict {
+            verification?.cancel()
+            verification = nil
+        }
+    }
+
+    func reloadDevices() {
+        recovery?.cancel()
+        recovery = nil
+        scanDevices()
+        if device == nil { recoverOutput() }
+    }
+
+    private func scanDevices() {
+        devices = hardware.outputs
+        let next: OutputDevice?
+        if let selectedUID {
+            next = devices.first { $0.uid == selectedUID }
+        } else {
+            let defaultID = hardware.defaultOutputID
+            next = devices.first { $0.id == defaultID }
+        }
+
+        // One connection can produce several list, default and liveness events.
+        // Preserve an in-flight write and its verification on the same output.
+        if let next, next == device, !waitingForOutput {
+            actual = hardware.read(next)
+            if actual != nil || verification != nil { return }
+        }
+        device = next
+        apply()
+    }
+
+    // Core Audio may announce a device before its streams or rates are readable.
+    // Re-enumerate each time. Never capture the track or a device across a delay.
+    private func recoverOutput() {
+        guard recovery == nil else { return }
+        recovery = Task { [weak self, recoveryDelays] in
+            for delay in recoveryDelays {
+                do { try await Task.sleep(for: delay) } catch { return }
+                guard !Task.isCancelled, let self else { return }
+                self.scanDevices()
+                if !self.waitingForOutput { break }
+            }
+            self?.recovery = nil
+        }
+    }
+
+    func ratesChanged(for id: UInt32) {
+        guard let device else { reloadDevices(); return }
+        guard device.id == id, verification == nil else { return }
+        apply()
+    }
+
+    func outputFormatChanged() {
+        if waitingForOutput {
+            scanDevices()
+        } else {
+            actual = device.flatMap(hardware.read)
+            if actual == nil, verification == nil { reloadDevices() }
+        }
+    }
+
+    func updateSource(_ format: AudioFormat?, status: String?) {
+        source = format
+        self.status = status
+        apply()
+        if readOnly {
+            let state = format?.label ?? status ?? "Unknown"
+            let line = "Music   \(state)    Output   \(actual?.label ?? "—")    Monitor only\n"
+            FileHandle.standardOutput.write(Data(line.utf8))
+        }
+    }
+
+    private func apply() {
+        verification?.cancel()
+        verification = nil
+        actual = device.flatMap(hardware.read)
+        waitingForOutput = true
+        guard let device else {
+            if source != nil {
+                status = selectedUID == nil ? "Output unavailable" : "Waiting for selected output"
+                outputLog.info("Waiting for output device")
+            }
+            return
+        }
+        guard let actual else {
+            if source != nil {
+                status = "Waiting for output format"
+                outputLog.info("Waiting for output format")
+            }
+            recoverOutput()
+            return
+        }
+        waitingForOutput = false
+        guard let source else { return }
+        status = nil
+        checkForConflict()
+        guard !isMonitoring else {
+            outputLog.info("Monitoring only, conflict=\(self.conflict)")
+            return
+        }
+
+        let rates = hardware.supportedRates(for: device)
+        guard !rates.isEmpty else {
+            waitingForOutput = true
+            status = "No supported output rate"
+            outputLog.info("Waiting for supported output rates")
+            recoverOutput()
+            return
+        }
+        let plan = OutputPlan.choose(
+            source: source, output: actual, supported: rates, preferFamily: preferFamily,
+            physicalFormats: switchDepth && source.bits != nil ? hardware.physicalFormats(for: device) : []
+        )
+        outputLog.info("Source=\(source.rate) Hz, output=\(actual.rate) Hz, plan=\(String(describing: plan), privacy: .public)")
+        guard plan != .unchanged else { return }
+        status = "Switching…"
+        verification = Task { [weak self] in
+            guard let self else { return }
+            let result = await plan.execute(allowed: {
+                guard !self.isMonitoring, self.device == device else { return false }
+                if let uid = self.selectedUID { return device.uid == uid }
+                return self.hardware.defaultOutputID == device.id
+            }, write: { target in
+                self.checkForConflict()
+                guard !self.isMonitoring else { return false }
+                let accepted = self.hardware.write(target, to: device)
+                outputLog.info("Requested \(target.rate) Hz, accepted=\(accepted)")
+                return accepted
+            }, read: {
+                self.actual = self.hardware.read(device)
+                outputLog.info("Readback=\(self.actual?.rate ?? 0) Hz")
+                return self.actual
+            }, retryDelay: .milliseconds(700))
+            outputLog.info("Switch result=\(String(describing: result), privacy: .public), cancelled=\(Task.isCancelled)")
+            guard !Task.isCancelled else { return }
+            self.verification = nil
+            switch result {
+            case .skipped:
+                self.status = nil
+                self.reloadDevices()
+            case .unsupported: self.status = "No supported output rate"
+            case .rejected: self.status = "Output refused the requested format"
+            case .unconfirmed:
+                self.status = "Couldn’t confirm the output format"
+                if self.actual == nil { self.reloadDevices() }
+            case .verified(let value):
+                self.status = nil
+                self.onVerified?(value)
+                // A DAC can expose additional rates while settling on a fallback.
+                if value.rate != source.rate, self.hardware.supportedRates(for: device) != rates {
+                    self.apply()
+                }
+            }
+        }
+    }
+
+    func runUserScript(_ format: AudioFormat) {
+        guard let path = defaults.string(forKey: Preference.script), !path.isEmpty else { return }
+        var arguments = [String(format.rate)]
+        if let bits = format.bits { arguments.append(String(bits)) }
+        Task {
+            do {
+                let task = try NSUserUnixTask(url: URL(fileURLWithPath: path))
+                try await task.execute(withArguments: arguments)
+            } catch {
+                status = "Couldn’t run the selected script"
+            }
+        }
+    }
+}

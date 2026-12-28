@@ -35,7 +35,7 @@ struct KilohertzApp: App {
     // Read-only troubleshooting. No Automation requests or output changes.
     private static func diagnose() {
         let audio = SimplyCoreAudio()
-        guard let device = audio.defaultOutputDevice, let actual = OutputDevices.read(device) else {
+        guard let device = audio.defaultOutputDevice, let actual = CoreAudioOutput.read(device) else {
             print("No readable default output")
             return
         }

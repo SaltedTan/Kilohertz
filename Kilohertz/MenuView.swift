@@ -22,7 +22,7 @@ struct MenuView: View {
                 Text("Disconnected").tag(Optional(uid))
             }
             ForEach(output.devices, id: \.id) { device in
-                if let uid = device.uid { Text(device.name).tag(Optional(uid)) }
+                Text(device.name).tag(Optional(device.uid))
             }
         }.pickerStyle(.menu)
         Menu("Settings") {

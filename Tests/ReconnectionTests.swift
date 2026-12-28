@@ -1,0 +1,274 @@
+import XCTest
+@testable import Switching
+
+@MainActor
+private final class SimulatedHardware: OutputHardware {
+    let speakers = OutputDevice(id: 1, uid: "built-in", name: "Speakers")
+    let dac = OutputDevice(id: 2, uid: "usb", name: "USB DAC")
+    let reconnected = OutputDevice(id: 3, uid: "usb", name: "USB DAC")
+    var outputs: [OutputDevice] = []
+    var defaultOutputID: UInt32? = 1
+    var formats: [UInt32: AudioFormat] = [1: .init(rate: 48_000), 2: .init(rate: 48_000)]
+    var rates = [44_100, 48_000]
+    var rateReads = 0
+    var writes: [(OutputDevice, AudioFormat)] = []
+    var onWrite: (() -> Void)?
+
+    func read(_ device: OutputDevice) -> AudioFormat? {
+        guard outputs.contains(device) else { return nil }
+        return formats[device.id]
+    }
+
+    func supportedRates(for device: OutputDevice) -> [Int] {
+        rateReads += 1
+        return rates
+    }
+    func physicalFormats(for device: OutputDevice) -> [AudioFormat] { [] }
+
+    func write(_ format: AudioFormat, to device: OutputDevice) -> Bool {
+        writes.append((device, format))
+        formats[device.id] = format
+        onWrite?()
+        return true
+    }
+}
+
+@MainActor
+final class ReconnectionTests: XCTestCase {
+    private func makeOutput(_ hardware: SimulatedHardware) -> OutputDevices {
+        let suite = "KilohertzTests.\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        defaults.set(hardware.dac.uid, forKey: Preference.device)
+        return OutputDevices(hardware: hardware, defaults: defaults, recoveryDelays: [.zero, .zero])
+    }
+
+    func testBufferedTracksSwitchBuiltInSpeakersOncePerChange() async {
+        let hardware = SimulatedHardware()
+        hardware.outputs = [hardware.speakers]
+        hardware.formats[hardware.speakers.id] = .init(rate: 44_100)
+        hardware.rates = [44_100, 48_000, 96_000]
+        let output = makeOutput(hardware)
+        output.selectedUID = nil
+        var verified = [Int]()
+        output.onVerified = { verified.append($0.rate) }
+
+        for (previous, next, ready) in [(44_100, 96_000, 5_500), (96_000, 44_100, 1_200)] {
+            var elapsed = Duration.zero
+            output.updateSource(nil, status: "Checking Music…")
+            await Playback.observe(
+                since: .now, switchDepth: false,
+                currentTrack: { .playing(elapsed < .milliseconds(ready) ? previous : next) },
+                latestReport: { _ in nil },
+                waitUntil: { elapsed = $0 },
+                publish: {
+                    guard case .format(let format) = $0 else { return XCTFail("Expected a playing track") }
+                    output.updateSource(format, status: nil)
+                }
+            )
+            await output.verification?.value
+            XCTAssertEqual(output.actual?.rate, next)
+            XCTAssertEqual(output.source?.rate, next)
+            XCTAssertNil(output.status)
+        }
+        XCTAssertEqual(hardware.writes.map(\.1.rate), [96_000, 44_100])
+        XCTAssertEqual(verified, [96_000, 44_100])
+    }
+
+    func testAutomaticCheckRecoversWhenSpeakersIgnoreTheFirstWrite() async {
+        let hardware = SimulatedHardware()
+        hardware.outputs = [hardware.speakers]
+        hardware.formats[hardware.speakers.id] = .init(rate: 96_000)
+        hardware.rates = [44_100, 48_000, 96_000]
+        let output = makeOutput(hardware)
+        output.selectedUID = nil
+        var verified = [Int]()
+        output.onVerified = { verified.append($0.rate) }
+        hardware.onWrite = { [weak hardware] in
+            guard let hardware else { return }
+            hardware.onWrite = nil
+            hardware.formats[hardware.speakers.id] = .init(rate: 96_000)
+        }
+        // Music already has the right answer. No second player event or manual refresh.
+        output.updateSource(.init(rate: 44_100), status: nil)
+        await output.verification?.value
+        XCTAssertEqual(hardware.writes.map(\.1.rate), [44_100, 44_100])
+        XCTAssertEqual(output.actual?.rate, 44_100)
+        XCTAssertEqual(verified, [44_100])
+        XCTAssertNil(output.status)
+    }
+
+    func testSelectedDACReturnsWithNewIDAndMatchesTrackStartedWhileDisconnected() async {
+        let hardware = SimulatedHardware()
+        hardware.outputs = [hardware.speakers, hardware.dac]
+        let output = makeOutput(hardware)
+        var verified: [AudioFormat] = []
+        output.onVerified = { verified.append($0) }
+        output.updateSource(.init(rate: 48_000), status: nil)
+        XCTAssertEqual(output.actual?.rate, 48_000)
+
+        hardware.outputs = [hardware.speakers]
+        output.reloadDevices()
+        output.updateSource(.init(rate: 44_100), status: nil)
+        XCTAssertNil(output.device)
+        XCTAssertNil(output.actual)
+        XCTAssertEqual(output.selectedUID, hardware.dac.uid)
+        XCTAssertTrue(hardware.writes.isEmpty)
+
+        // Enumeration can precede the first readable rate. No further notification arrives.
+        hardware.outputs.append(hardware.reconnected)
+        output.reloadDevices()
+        XCTAssertNil(output.actual)
+        hardware.formats[hardware.reconnected.id] = .init(rate: 48_000)
+        await output.recovery?.value
+        await output.verification?.value
+
+        XCTAssertEqual(output.device, hardware.reconnected)
+        XCTAssertEqual(hardware.writes.map(\.0), [hardware.reconnected])
+        XCTAssertEqual(hardware.writes.map(\.1.rate), [44_100])
+        XCTAssertEqual(hardware.formats[hardware.speakers.id]?.rate, 48_000)
+        XCTAssertEqual(output.actual?.rate, 44_100)
+        XCTAssertEqual(verified, [.init(rate: 44_100)])
+        XCTAssertNil(output.status)
+    }
+
+    func testRetriesStopAndLateRateListUsesLatestTrack() async {
+        let hardware = SimulatedHardware()
+        hardware.outputs = [hardware.dac]
+        hardware.rates = []
+        let output = makeOutput(hardware)
+        output.updateSource(.init(rate: 48_000), status: nil)
+        output.updateSource(.init(rate: 44_100), status: nil)
+        let initialReads = hardware.rateReads
+        await output.recovery?.value
+        XCTAssertEqual(hardware.rateReads, initialReads + 2)
+        XCTAssertNil(output.recovery)
+        XCTAssertTrue(hardware.writes.isEmpty)
+
+        hardware.rates = [44_100, 48_000]
+        output.reloadDevices()
+        await output.verification?.value
+        XCTAssertEqual(hardware.writes.map(\.1.rate), [44_100])
+        XCTAssertEqual(output.actual?.rate, 44_100)
+    }
+
+    func testAdditionalRatesBecomeAvailableOnSameConnection() async {
+        let hardware = SimulatedHardware()
+        hardware.outputs = [hardware.dac]
+        hardware.rates = [48_000]
+        let output = makeOutput(hardware)
+        output.updateSource(.init(rate: 44_100), status: nil)
+        XCTAssertTrue(hardware.writes.isEmpty)
+        hardware.rates.append(44_100)
+        output.ratesChanged(for: hardware.dac.id)
+        await output.verification?.value
+        XCTAssertEqual(hardware.writes.map(\.1.rate), [44_100])
+        XCTAssertEqual(output.actual?.rate, 44_100)
+    }
+
+    func testExactRateAdvertisedDuringFallbackVerification() async {
+        let hardware = SimulatedHardware()
+        hardware.outputs = [hardware.dac]
+        hardware.formats[hardware.dac.id] = .init(rate: 44_100)
+        let output = makeOutput(hardware)
+        hardware.onWrite = { [weak hardware, weak output] in
+            guard let hardware else { return }
+            hardware.onWrite = nil
+            hardware.rates.append(96_000)
+            output?.ratesChanged(for: hardware.dac.id)
+        }
+        output.updateSource(.init(rate: 96_000), status: nil)
+        await output.verification?.value
+        await output.verification?.value
+        XCTAssertEqual(hardware.writes.map(\.1.rate), [48_000, 96_000])
+        XCTAssertEqual(output.actual?.rate, 96_000)
+    }
+
+    func testDuplicateDeviceNotificationsPreserveVerification() async {
+        let hardware = SimulatedHardware()
+        hardware.outputs = [hardware.dac]
+        let output = makeOutput(hardware)
+        var verified: [AudioFormat] = []
+        output.onVerified = { verified.append($0) }
+        let id = hardware.dac.id
+        hardware.onWrite = { [weak output] in
+            output?.reloadDevices()
+            output?.outputFormatChanged()
+            output?.ratesChanged(for: id)
+            output?.reloadDevices()
+            XCTAssertTrue(verified.isEmpty)
+        }
+        output.updateSource(.init(rate: 44_100), status: nil)
+        await output.verification?.value
+        XCTAssertEqual(verified, [.init(rate: 44_100)])
+        XCTAssertEqual(hardware.writes.count, 1)
+    }
+
+    func testPauseAndMonitorOnlyPreventWritesDuringRecovery() async {
+        for pause in [true, false] {
+            let hardware = SimulatedHardware()
+            hardware.outputs = [hardware.speakers]
+            let output = makeOutput(hardware)
+            output.updateSource(.init(rate: 44_100), status: nil)
+            if pause {
+                output.updateSource(nil, status: "Waiting for playback")
+            } else {
+                output.monitorOnly = true
+            }
+            hardware.outputs.append(hardware.dac)
+            await output.recovery?.value
+            await output.verification?.value
+            XCTAssertEqual(output.actual?.rate, 48_000)
+            XCTAssertTrue(hardware.writes.isEmpty)
+            if pause { XCTAssertEqual(output.status, "Waiting for playback") }
+        }
+    }
+
+    func testDisconnectDuringVerificationRejectsReplacementWithReusedID() async {
+        let hardware = SimulatedHardware()
+        hardware.outputs = [hardware.dac]
+        let output = makeOutput(hardware)
+        output.onVerified = { _ in XCTFail("A disconnected device was verified") }
+        let other = OutputDevice(id: hardware.dac.id, uid: "other", name: hardware.dac.name)
+        hardware.onWrite = { [weak output, weak hardware] in
+            hardware?.outputs = [other]
+            output?.reloadDevices()
+        }
+        output.updateSource(.init(rate: 44_100), status: nil)
+        await output.verification?.value
+        await output.recovery?.value
+        XCTAssertEqual(hardware.writes.map(\.0), [hardware.dac])
+        XCTAssertNil(output.device)
+        XCTAssertNil(output.actual)
+    }
+
+    func testSelectingSystemDefaultCancelsPendingRecovery() async {
+        let hardware = SimulatedHardware()
+        hardware.outputs = [hardware.speakers]
+        let output = makeOutput(hardware)
+        output.updateSource(.init(rate: 44_100), status: nil)
+        let pending = output.recovery
+        output.selectedUID = nil
+        hardware.outputs.append(hardware.dac)
+        await pending?.value
+        await output.verification?.value
+        output.reloadDevices()
+        XCTAssertEqual(output.device, hardware.speakers)
+        XCTAssertEqual(hardware.writes.map(\.0), [hardware.speakers])
+        XCTAssertEqual(output.actual?.rate, 44_100)
+    }
+
+    func testDefaultChangesBeforeQueuedWrite() async {
+        let hardware = SimulatedHardware()
+        hardware.outputs = [hardware.speakers, hardware.dac]
+        let output = makeOutput(hardware)
+        output.selectedUID = nil
+        output.updateSource(.init(rate: 44_100), status: nil)
+        // The hardware can switch routes before the default-change notification arrives.
+        hardware.defaultOutputID = hardware.dac.id
+        await output.verification?.value
+        await output.verification?.value
+        XCTAssertEqual(hardware.writes.map(\.0), [hardware.dac])
+        XCTAssertEqual(output.actual?.rate, 44_100)
+    }
+}
