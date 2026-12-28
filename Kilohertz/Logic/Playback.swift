@@ -9,6 +9,10 @@ struct AudioFormat: Equatable {
         self.bits = bits
     }
 
+    func matches(_ actual: AudioFormat) -> Bool {
+        rate == actual.rate && (bits == nil || bits == actual.bits)
+    }
+
     var rateLabel: String {
         let kHz = Double(rate) / 1000
         return kHz.formatted(.number.precision(.fractionLength(0...3))) + " kHz"
@@ -98,8 +102,10 @@ enum Playback {
         // Music can start in stereo and upgrade to lossless without another
         // player event. Space out the later probes, even after a valid rate.
         let initialWindow = 8_000
+        // A queued track is often ready at the notification. Start its direct
+        // query immediately, keeping the startup grace period for app launches.
         let offsets = since == nil ? [150, 600, 1_600] :
-            [150, 600, 850, 1_600, 2_800, 4_200, 5_900, initialWindow,
+            [0, 600, 850, 1_600, 2_800, 4_200, 5_900, initialWindow,
              9_500, 12_000, 15_000, 19_000, 24_000]
         let bufferingChecks = since == nil ? [] : [350, 1_150]
         await withTaskGroup(of: Check.self) { group in
@@ -118,7 +124,7 @@ enum Playback {
             // Keep one timer and at most one log search in flight per transition.
             func scheduleNext(after reply: MusicReply) {
                 while let offset = remaining.next() {
-                    if bufferingChecks.contains(offset), reply != .playing(nil) { continue }
+                    if bufferingChecks.contains(offset), reply != .playing(nil), reply != .idle { continue }
                     group.addTask {
                         do { try await waitUntil(.milliseconds(offset)) } catch { return .cancelled }
                         return .readMusic(offset)
@@ -257,15 +263,12 @@ extension OutputPlan {
         case .nominal(let hz): target = AudioFormat(rate: hz)
         case .physical(let format): target = format
         }
-        func matches(_ actual: AudioFormat) -> Bool {
-            actual.rate == target.rate && (target.bits == nil || target.bits == actual.bits)
-        }
         let accepted = write(target)
         if accepted {
             for delay in delays {
                 do { try await Task.sleep(for: delay) } catch { return .skipped }
                 guard !Task.isCancelled, allowed() else { return .skipped }
-                if let actual = read(), matches(actual) { return .verified(actual) }
+                if let actual = read(), target.matches(actual) { return .verified(actual) }
             }
         }
         // A route can be busy while Music starts its stream. Before a single
@@ -275,7 +278,7 @@ extension OutputPlan {
         do { try await Task.sleep(for: retryDelay) } catch { return .skipped }
         guard !Task.isCancelled, allowed() else { return .skipped }
         guard let actual = read() else { return failure }
-        if matches(actual) { return accepted ? .verified(actual) : .skipped }
+        if target.matches(actual) { return accepted ? .verified(actual) : .skipped }
         return await execute(allowed: allowed, write: write, read: read, delays: delays, retryDelay: nil)
     }
 }

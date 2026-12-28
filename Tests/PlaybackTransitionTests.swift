@@ -30,7 +30,7 @@ final class PlaybackTransitionTests: XCTestCase {
                     "fpfs_ReportAudioPlaybackThroughFigLog: [Rendition Lossless] [SampleRate 44100]")
             },
             waitUntil: { offset in
-                if elapsed > .zero { for await _ in started.stream {} }
+                if offset > .zero { for await _ in started.stream {} }
                 elapsed = offset
             },
             publish: {
@@ -70,11 +70,11 @@ final class PlaybackTransitionTests: XCTestCase {
                         "fpfs_ReportAudioPlaybackThroughFigLog: [Rendition Lossless] [SampleRate \(rate)] [BitDepth 24]")
                 },
                 waitUntil: { offset in
-                    if elapsed == .milliseconds(150) { for await _ in firstDecision.stream {} }
+                    if offset > .zero { for await _ in firstDecision.stream {} }
                     elapsed = offset
                 },
                 publish: {
-                    if events.isEmpty { XCTAssertEqual(elapsed, .milliseconds(150)) }
+                    if events.isEmpty { XCTAssertEqual(elapsed, .zero) }
                     events.append($0)
                     firstDecision.continuation.finish()
                 }
@@ -105,7 +105,7 @@ final class PlaybackTransitionTests: XCTestCase {
                         "fpfs_ReportAudioPlaybackThroughFigLog: [Rendition Lossless] [SampleRate 96000]")
                 },
                 waitUntil: { offset in
-                    if offset > .milliseconds(150) { try await Task.sleep(for: .seconds(2)) }
+                    if offset > .zero { try await Task.sleep(for: .seconds(2)) }
                 },
                 publish: { events.append($0) }
             )
@@ -179,7 +179,7 @@ final class PlaybackTransitionTests: XCTestCase {
             currentTrack: { .playing(48_000) }, latestReport: { _ in nil },
             waitUntil: { elapsed = $0 },
             publish: {
-                XCTAssertEqual(elapsed, .milliseconds(150))
+                XCTAssertEqual(elapsed, .zero)
                 events.append($0)
             }
         )

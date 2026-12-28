@@ -35,6 +35,8 @@ final class OutputDevices: ObservableObject {
     private let hasConflict: () -> Bool
     private let recoveryDelays: [Duration]
     private var waitingForOutput = false
+    // Cancelling a Swift task cannot retract a request already accepted by Core Audio.
+    private var pendingWrite: (device: OutputDevice, target: AudioFormat, deadline: ContinuousClock.Instant)?
     private(set) var recovery: Task<Void, Never>?
     private(set) var verification: Task<Void, Never>?
     var subscriptions = Set<AnyCancellable>()
@@ -178,6 +180,7 @@ final class OutputDevices: ObservableObject {
     private func apply() {
         verification?.cancel()
         verification = nil
+        if pendingWrite?.device != device { pendingWrite = nil }
         actual = device.flatMap(hardware.read)
         waitingForOutput = true
         guard let device else {
@@ -204,6 +207,24 @@ final class OutputDevices: ObservableObject {
             return
         }
 
+        // A skip back can initially look like a match, then the skipped track's
+        // write lands. Let that one request settle before deciding the new plan.
+        if let pending = pendingWrite, !pending.target.matches(actual), .now < pending.deadline {
+            status = "Switching…"
+            verification = Task { [weak self] in
+                while ContinuousClock.now < pending.deadline {
+                    do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+                    guard !Task.isCancelled, let self, self.device == pending.device else { return }
+                    if let value = self.hardware.read(pending.device), pending.target.matches(value) { break }
+                }
+                guard !Task.isCancelled else { return }
+                self?.pendingWrite = nil
+                self?.apply()
+            }
+            return
+        }
+        pendingWrite = nil
+
         let rates = hardware.supportedRates(for: device)
         guard !rates.isEmpty else {
             waitingForOutput = true
@@ -229,6 +250,9 @@ final class OutputDevices: ObservableObject {
                 self.checkForConflict()
                 guard !self.isMonitoring else { return false }
                 let accepted = self.hardware.write(target, to: device)
+                if accepted, self.device == device {
+                    self.pendingWrite = (device, target, .now + .seconds(1))
+                }
                 outputLog.info("Requested \(target.rate) Hz, accepted=\(accepted)")
                 return accepted
             }, read: {
@@ -239,6 +263,7 @@ final class OutputDevices: ObservableObject {
             outputLog.info("Switch result=\(String(describing: result), privacy: .public), cancelled=\(Task.isCancelled)")
             guard !Task.isCancelled else { return }
             self.verification = nil
+            self.pendingWrite = nil
             switch result {
             case .skipped:
                 self.status = nil

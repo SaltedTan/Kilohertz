@@ -43,6 +43,108 @@ final class ReconnectionTests: XCTestCase {
         return OutputDevices(hardware: hardware, defaults: defaults, recoveryDelays: [.zero, .zero])
     }
 
+    private func beginDelayedSpeakerSwitch() async -> (SimulatedHardware, OutputDevices) {
+        let hardware = SimulatedHardware()
+        hardware.outputs = [hardware.speakers]
+        hardware.rates = [44_100, 48_000, 96_000]
+        let output = makeOutput(hardware)
+        output.selectedUID = nil
+        let accepted = AsyncStream<Void>.makeStream()
+        hardware.onWrite = { [weak hardware] in
+            guard let hardware else { return }
+            hardware.onWrite = nil
+            // Core Audio accepted 96 kHz, but the hardware still reads 48 kHz.
+            hardware.formats[hardware.speakers.id] = .init(rate: 48_000)
+            accepted.continuation.finish()
+        }
+        output.updateSource(.init(rate: 96_000), status: nil)
+        let timeout = Task {
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            XCTFail("The initial speaker change was never requested")
+            accepted.continuation.finish()
+        }
+        for await _ in accepted.stream {}
+        timeout.cancel()
+        return (hardware, output)
+    }
+
+    func testSkipBackWhilePreviousSpeakerWriteIsStillSettling() async {
+        let (hardware, output) = await beginDelayedSpeakerSwitch()
+        var verified = [Int]()
+        output.onVerified = { verified.append($0.rate) }
+        output.updateSource(nil, status: "Checking Music…")
+        output.updateSource(.init(rate: 48_000), status: nil)
+        XCTAssertEqual(hardware.writes.count, 1)
+
+        // The skipped song's write completes after the new track already matched.
+        hardware.formats[hardware.speakers.id] = .init(rate: 96_000)
+        output.outputFormatChanged()
+        await output.verification?.value
+        await output.verification?.value
+        XCTAssertEqual(hardware.writes.map(\.1.rate), [96_000, 48_000])
+        XCTAssertEqual(verified, [48_000])
+        XCTAssertEqual(output.actual?.rate, 48_000)
+        XCTAssertNil(output.status)
+
+        // An unrelated adjustment after the transition is the user's to keep.
+        hardware.formats[hardware.speakers.id] = .init(rate: 44_100)
+        output.outputFormatChanged()
+        await output.verification?.value
+        XCTAssertEqual(hardware.writes.count, 2)
+        XCTAssertEqual(output.actual?.rate, 44_100)
+    }
+
+    func testPauseAndMonitorOnlyCancelCorrectionAfterRapidSkip() async {
+        for pause in [true, false] {
+            let (hardware, output) = await beginDelayedSpeakerSwitch()
+            output.updateSource(.init(rate: 48_000), status: nil)
+            let settling = output.verification
+            if pause {
+                output.updateSource(nil, status: "Waiting for playback")
+            } else {
+                output.monitorOnly = true
+            }
+            hardware.formats[hardware.speakers.id] = .init(rate: 96_000)
+            output.outputFormatChanged()
+            await settling?.value
+            await output.verification?.value
+            XCTAssertEqual(hardware.writes.map(\.1.rate), [96_000])
+            XCTAssertEqual(output.actual?.rate, 96_000)
+        }
+    }
+
+    func testTwentyQueuedRateChangesAndResume() async {
+        let hardware = SimulatedHardware()
+        hardware.outputs = [hardware.speakers]
+        hardware.rates = [44_100, 48_000, 96_000]
+        let output = makeOutput(hardware)
+        output.selectedUID = nil
+        var verified = [Int]()
+        output.onVerified = { verified.append($0.rate) }
+        let sequence = (0..<20).map { [96_000, 44_100, 48_000, 44_100, 96_000, 48_000][$0 % 6] }
+        for rate in sequence {
+            output.updateSource(nil, status: "Checking Music…")
+            var elapsed = Duration.zero
+            await Playback.observe(
+                since: .now, switchDepth: false,
+                currentTrack: { .playing(rate) }, latestReport: { _ in nil },
+                waitUntil: { elapsed = $0 },
+                publish: {
+                    guard case .format(let format) = $0 else { return XCTFail("Missing queued track") }
+                    XCTAssertEqual(elapsed, .zero)
+                    output.updateSource(format, status: nil)
+                }
+            )
+            await output.verification?.value
+            XCTAssertEqual(output.actual?.rate, rate)
+            output.updateSource(nil, status: "Waiting for playback")
+            output.updateSource(.init(rate: rate), status: nil)
+            await output.verification?.value
+        }
+        XCTAssertEqual(hardware.writes.map(\.1.rate), sequence)
+        XCTAssertEqual(verified, sequence)
+    }
+
     func testBufferedTracksSwitchBuiltInSpeakersOncePerChange() async {
         let hardware = SimulatedHardware()
         hardware.outputs = [hardware.speakers]

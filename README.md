@@ -17,6 +17,13 @@ This English-language fork of [LosslessSwitcher](https://github.com/vincentneo/L
 
 If the rate is missing, open **System Settings → Privacy & Security → Automation**, check Music access for Kilohertz, then choose **Check Current Track**. To avoid requesting Automation entirely, start with `make monitor` as described below.
 
+## Check automatic transitions
+
+1. Start with a known 44.1 kHz song. In Music’s Playing Next queue, alternate songs at different supported rates for 20 changes. Include 48 and 96 kHz when available. Leave AutoMix and crossfade off for this check.
+2. Let Music advance by itself. To shorten the run, seek near the end of each song and let the last few seconds play. Compare the playing song’s Lossless badge with the built-in speakers in Audio MIDI Setup after each change.
+3. A pass means the speakers reach the correct rate on every transition without **Check Current Track**. The log should show one verified switch per rate change. A pause and resume at the same rate should cause no extra write.
+4. Separately, skip twice in quick succession and pause during a switch. Resume and confirm the speakers follow the final track even if an earlier change was still in progress.
+
 ## Check DAC reconnection
 
 1. Choose your DAC by name under **Output Device**. Play a 48 kHz track and confirm the DAC reads 48 kHz in Audio MIDI Setup. Note the built-in speakers’ rate too.
@@ -27,9 +34,11 @@ Kilohertz remembers the selected device by its Core Audio unique identifier. If 
 
 ## How it works
 
-A Music player notification starts a short series of checks. Music can still report the previous song’s rate while the next stream buffers. It can also start in stereo and switch to lossless several seconds later without another notification. Kilohertz checks frequently during the first second, then less often for up to 24 seconds. Identical readings leave ongoing hardware verification alone. Each new player event cancels the previous checks. Decoder setup and preloading messages are ignored.
+Kilohertz queries Music as soon as it receives a playback notification. Music can still report the previous song’s rate while the next stream buffers. It can also start in stereo and switch to lossless several seconds later without another notification. Kilohertz checks frequently during the first second, then less often for up to 24 seconds. Identical readings leave ongoing hardware verification alone. Each new player event cancels the previous checks. Decoder setup and preloading messages are ignored.
 
 If Core Audio rejects a request or the new format does not take effect, Kilohertz waits 700 ms and reads the output again. It retries once if the same device still needs the change. Pausing, changing tracks, selecting another output or enabling Monitor Only cancels pending work.
+
+Core Audio can finish a change it already accepted after you skip a track. Kilohertz allows up to one second from that request for the hardware to settle, then checks the latest track against the actual output again. It leaves unrelated manual changes alone.
 
 For troubleshooting, the macOS unified log records player events, rate decisions, Core Audio requests and readbacks. The time on each `Applying Music rate` line measures detection from the start of the check. The later `Switch result` line shows when hardware verification finished. To inspect recent checks without launching another copy, run `/usr/bin/log show --last 5m --info --style compact --predicate 'process == "Kilohertz" AND subsystem == "local.kilohertz.player"'`. A zero rate in the log means the reading was unavailable.
 
