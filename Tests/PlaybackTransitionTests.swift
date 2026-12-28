@@ -35,7 +35,7 @@ final class PlaybackTransitionTests: XCTestCase {
         XCTAssertEqual(events, [.format(.init(rate: 48_000))])
     }
 
-    func testDeniedAccessSkipsScriptsAndAllowsFreshReports() async {
+    func testDeniedAccessSkipsDirectChecksAndAllowsFreshReports() async {
         var requests = 0
         var events = [Playback.Observation]()
         await Playback.observe(
@@ -46,7 +46,9 @@ final class PlaybackTransitionTests: XCTestCase {
                 PlaybackReport(date: date, message:
                     "fpfs_ReportAudioPlaybackThroughFigLog: [Rendition Lossless] [SampleRate 44100]")
             },
-            waitUntil: { _ in }, publish: { events.append($0) }
+            waitUntil: { offset in
+                XCTAssertFalse([.milliseconds(150), .milliseconds(1_250)].contains(offset))
+            }, publish: { events.append($0) }
         )
         XCTAssertEqual(requests, 1)
         XCTAssertEqual(events, [.format(.init(rate: 44_100))])
@@ -235,6 +237,26 @@ final class PlaybackTransitionTests: XCTestCase {
             )
             XCTAssertEqual(events, [.format(.init(rate: previous)), .format(.init(rate: next))])
             XCTAssertLessThanOrEqual(elapsed, .seconds(24))
+        }
+    }
+
+    func testFastFirstReplyCanStillBeThePreviousRate() async {
+        for (ready, expected) in [(100, 150), (1_100, 1_250)] {
+            var elapsed = Duration.zero
+            var decisions = [Duration]()
+            var events = [Playback.Observation]()
+            await Playback.observe(
+                since: boundary, switchDepth: false,
+                currentTrack: { .playing(elapsed < .milliseconds(ready) ? 44_100 : 96_000) },
+                latestReport: { _ in XCTFail("Direct rate was available"); return nil },
+                waitUntil: { elapsed = $0 },
+                publish: {
+                    decisions.append(elapsed)
+                    events.append($0)
+                }
+            )
+            XCTAssertEqual(decisions, [.zero, .milliseconds(expected)])
+            XCTAssertEqual(events, [.format(.init(rate: 44_100)), .format(.init(rate: 96_000))])
         }
     }
 

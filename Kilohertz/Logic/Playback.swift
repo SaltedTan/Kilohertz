@@ -34,16 +34,11 @@ enum MusicReply: Equatable {
         return false
     }
 
-    init(_ reply: String) {
-        switch reply.trimmingCharacters(in: .whitespacesAndNewlines) {
-        case "idle": self = .idle
-        case "unknown", "0": self = .playing(nil)
-        case let value:
-            guard let rate = Int(value), (8_000...768_000).contains(rate) else {
-                self = .unavailable
-                return
-            }
-            self = .playing(rate)
+    init(sampleRate: Int) {
+        switch sampleRate {
+        case 0: self = .playing(nil)
+        case 8_000...768_000: self = .playing(sampleRate)
+        default: self = .unavailable
         }
     }
 }
@@ -145,9 +140,12 @@ enum Playback {
             [0, 600, 850, 1_600, 2_800, 4_200, 5_900, initialWindow,
              9_500, 12_000, 15_000, 19_000, 24_000]
         let bufferingChecks = since == nil ? [] : [350, 1_150]
+        // A fast reply can still describe the previous stream. Recheck valid
+        // rates early and cover the gap where buffered hi-res tracks settle.
+        let rateChecks = since == nil ? [] : [150, 1_250]
         await withTaskGroup(of: Check.self) { group in
             defer { group.cancelAll() }
-            var remaining = (offsets + bufferingChecks).sorted().makeIterator()
+            var remaining = (offsets + bufferingChecks + rateChecks).sorted().makeIterator()
             var published: AudioFormat?
             var pendingReply: MusicReply?
             var finalReply: MusicReply?
@@ -162,6 +160,7 @@ enum Playback {
             func scheduleNext(after reply: MusicReply) {
                 while let offset = remaining.next() {
                     if bufferingChecks.contains(offset), reply != .playing(nil), reply != .idle { continue }
+                    if rateChecks.contains(offset), !reply.hasRate { continue }
                     group.addTask {
                         do { try await wait(.milliseconds(offset)) } catch { return .cancelled }
                         return .readMusic(offset)

@@ -62,13 +62,13 @@ final class SwitchingTests: XCTestCase {
         }
     }
 
-    func testScriptReplyValidation() {
-        XCTAssertEqual(MusicReply("44100\n"), .playing(44_100))
-        XCTAssertEqual(MusicReply("idle"), .idle)
-        XCTAssertEqual(MusicReply("unknown"), .playing(nil))
-        XCTAssertEqual(MusicReply("0"), .playing(nil))
-        for bad in ["", "NaN", "-44100", "44.1", "2000000", "denied"] {
-            XCTAssertEqual(MusicReply(bad), .unavailable)
+    func testMusicRateValidation() {
+        XCTAssertEqual(MusicReply(sampleRate: 0), .playing(nil))
+        for rate in [8_000, 44_100, 48_000, 96_000, 768_000] {
+            XCTAssertEqual(MusicReply(sampleRate: rate), .playing(rate))
+        }
+        for rate in [-44_100, 1, 7_999, 768_001] {
+            XCTAssertEqual(MusicReply(sampleRate: rate), .unavailable)
         }
     }
 
