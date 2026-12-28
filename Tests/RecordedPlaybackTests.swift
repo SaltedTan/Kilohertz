@@ -46,7 +46,7 @@ final class RecordedPlaybackTests: XCTestCase {
             var plans = [OutputPlan]()
             await Playback.observe(
                 since: Date(timeIntervalSince1970: record.playing), switchDepth: false,
-                currentTrack: { MusicReply(String(record.music)) },
+                currentTrack: { MusicReply(sampleRate: record.music) },
                 latestReport: { _ in XCTFail("The first direct reply had a rate."); return nil },
                 waitUntil: { if $0 > .zero { throw CancellationError() } },
                 publish: { event in

@@ -22,6 +22,7 @@
 		1272AA9F280DBB4B00FD72BA /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1272AA9E280DBB4B00FD72BA /* Preview Assets.xcassets */; };
 		1272AAAC280DC5E900FD72BA /* Console.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1272AAAB280DC5E900FD72BA /* Console.swift */; };
 		1272AAAE280DC68A00FD72BA /* Playback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1272AAAD280DC68A00FD72BA /* Playback.swift */; };
+		C94E08DCE6444E668FBCD333 /* MusicQuery.swift in Sources */ = {isa = PBXBuildFile; fileRef = C94E08DCE6444E668FBCD332 /* MusicQuery.swift */; };
 		127C972D281FCF000087313B /* AppVersion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 127C972C281FCF000087313B /* AppVersion.swift */; };
 		12AFF5C12811AD40001CC6ED /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AFF5C02811AD40001CC6ED /* AppDelegate.swift */; };
 		BF0C90C82B20BFD6002F99C9 /* Kilohertz.sdef in Resources */ = {isa = PBXBuildFile; fileRef = BF0C90C72B20BFD6002F99C9 /* Kilohertz.sdef */; };
@@ -48,6 +49,7 @@
 		1272AAA0280DBB4B00FD72BA /* Kilohertz.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Kilohertz.entitlements; sourceTree = "<group>"; };
 		1272AAAB280DC5E900FD72BA /* Console.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Console.swift; sourceTree = "<group>"; };
 		1272AAAD280DC68A00FD72BA /* Playback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Playback.swift; path = Logic/Playback.swift; sourceTree = "<group>"; };
+		C94E08DCE6444E668FBCD332 /* MusicQuery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MusicQuery.swift; path = Logic/MusicQuery.swift; sourceTree = "<group>"; };
 		127C972C281FCF000087313B /* AppVersion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVersion.swift; sourceTree = "<group>"; };
 		12AFF5C02811AD40001CC6ED /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		BF0C90C72B20BFD6002F99C9 /* Kilohertz.sdef */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xml; path = Kilohertz.sdef; sourceTree = "<group>"; };
@@ -109,6 +111,7 @@
 				1272AA9D280DBB4B00FD72BA /* Preview Content */,
 				1272AAAB280DC5E900FD72BA /* Console.swift */,
 				1272AAAD280DC68A00FD72BA /* Playback.swift */,
+				C94E08DCE6444E668FBCD332 /* MusicQuery.swift */,
 				1221F3FA280F1EEF003E8B77 /* OutputDevices.swift */,
 				B689C5482DF98DD8BC35A879 /* Diagnostics.swift */,
 				986C9E88ECBFAE1B0849AF20 /* CoreAudioOutput.swift */,
@@ -217,6 +220,7 @@
 				B689C5492DF98DD8BC35A879 /* Diagnostics.swift in Sources */,
 				986C9E88ECBFAE1B0849AF21 /* CoreAudioOutput.swift in Sources */,
 				1272AAAE280DC68A00FD72BA /* Playback.swift in Sources */,
+				C94E08DCE6444E668FBCD333 /* MusicQuery.swift in Sources */,
 				1272AAAC280DC5E900FD72BA /* Console.swift in Sources */,
 				1234F510281E9520007EC9F5 /* MusicMonitor.swift in Sources */,
 				1272AA9A280DBB4900FD72BA /* ContentView.swift in Sources */,

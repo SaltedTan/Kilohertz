@@ -25,36 +25,9 @@ private actor MusicReader {
         }
     }
 
-    func currentTrack() -> MusicReply {
-        guard !Task.isCancelled else { return .unavailable }
-        let script = """
-        if application id "com.apple.Music" is not running then return "idle"
-        with timeout of 2 seconds
-            tell application id "com.apple.Music"
-                if player state is not playing then return "idle"
-                set hz to sample rate of current track
-                if hz is missing value then return "unknown"
-                return hz as string
-            end tell
-        end timeout
-        """
-        let process = Process()
-        let pipe = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = ["-e", script]
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0 else { return .unavailable }
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            return MusicReply(String(decoding: data, as: UTF8.self))
-        } catch {
-            return .unavailable
-        }
+    func currentTrack(pid: pid_t) -> MusicReply {
+        MusicQuery.currentTrack(pid: pid)
     }
-
 }
 
 // A slow log query for a cancelled transition must not hold up direct Music reads.
@@ -168,7 +141,7 @@ final class MusicMonitor {
                 },
                 currentTrack: {
                     guard output.readMusicDirectly else { return .unavailable }
-                    let reply = await reader.currentTrack()
+                    let reply = await reader.currentTrack(pid: pid)
                     log.info("Music reply \(String(describing: reply), privacy: .public), output=\(output.actual?.rate ?? 0) Hz")
                     return reply
                 },
