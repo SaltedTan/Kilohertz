@@ -3,69 +3,80 @@
 </p>
 <h1 align="center">Kilohertz</h1>
 <p align="center">
-  Match your Mac’s audio output to the sample rate of the song playing in Apple Music.
+  Automatically match your Mac’s audio output to the sample rate of each song in Apple Music.
 </p>
 <p align="center">
-  <strong>macOS 15+</strong> · Apple silicon and Intel · <a href="CHANGELOG.md">0.3.0 beta preview</a> · <a href="LICENSE">GPLv3</a>
+  <strong>macOS 15+</strong> · Apple silicon and Intel · <a href="CHANGELOG.md">0.3.0 beta preview</a>
 </p>
 
 <p align="center">
-  <img src="docs/Kilohertz.png" width="640" alt="Two Kilohertz menus with example readings. On the left Music and the speakers match at 96 kHz. On the right Monitor Only keeps the speakers at 48 kHz while Music reports 96 kHz.">
+  <img src="docs/Kilohertz.png" width="640" alt="Two example menus. On the left, Music and the speakers match at 96 kHz. On the right, Monitor Only leaves the speakers at 48 kHz while Music plays at 96 kHz.">
+  <br>
+  <em>Automatic switching and Monitor Only, shown with simulated readings.</em>
 </p>
 
-When a 96 kHz album gives way to a 44.1 kHz single, Kilohertz asks Core Audio to change the output rate and reads it back. The number in the menu bar is the rate the device actually reports. Open the menu to compare it with **Music** or turn on **Monitor Only** to watch without switching.
+## Why Kilohertz?
 
-**Changing the output rate affects every app using that device.** You may hear a short interruption. A matching rate alone cannot guarantee gapless or bit-perfect playback.
+When your playlist goes from a 96 kHz track to a 44.1 kHz track, your Mac’s output can stay at 96 kHz. Kilohertz makes the switch for you, so you can leave Audio MIDI Setup closed.
 
-## Install from source
+## Features
 
-The beta is in preparation. You can build it locally with Xcode 26 or later. The first build downloads two pinned Swift dependencies.
+- **Switch automatically** when a new song starts or Music upgrades to lossless during playback.
+- **Check the actual output rate** in the menu bar and compare it with the song’s rate.
+- **Choose a device** or follow your Mac’s default output.
+- Turn on **Monitor Only** to watch both rates without changing your audio settings.
 
-1. Download and unpack the source or clone this repository. Open Terminal in the project directory.
-2. Quit any running copy of Kilohertz, then run `make build`.
-3. In Finder, drag `dist/Kilohertz.app` to **Applications**. Open it there so macOS can associate permissions with the installed copy.
+## Installation
 
-The app lives in the menu bar. It has no Dock icon or main window. The development build uses a local signature. Rebuilding can cause macOS to request permission again.
+**The beta isn’t available to download yet.** For now, you can [build Kilohertz from source](docs/Testing.md#build-from-source).
 
-## First listen
+Once the beta is available, download the app ZIP from **Releases**.
 
-1. Quit LosslessSwitcher or older copies of Kilohertz. Open Music and enable **Lossless Audio** under **Music → Settings → Playback** for Apple Music streams.
-2. Open Kilohertz and allow access to Music when prompted. The app reads playback state and sample rate. It leaves playback and the queue under your control.
-3. Leave **Output Device → System Default** selected to follow macOS. For a specific DAC, select it by name after routing audio to it in macOS. Kilohertz waits if that device disconnects.
-4. Play two tracks with different rates. Compare **Music** and **Output** in the menu. You can also verify the device’s **Format** in **Audio MIDI Setup → Window → Show Audio Devices**.
+<details>
+<summary>Verify the download (optional)</summary>
 
-The screenshots use simulated device readings to illustrate a match and a mismatch. If you prefer a quieter menu bar, choose **Settings → Show Icon Instead of Rate**.
+Download the matching `.sha256` file. In Terminal, type `shasum -a 256`, add a space, drag in the ZIP and press Return. Compare the first 64 characters with the checksum in the file. If they differ, discard the ZIP.
 
-## If the rates differ
+</details>
 
-| What you see | What to check |
-| --- | --- |
-| **Monitoring only** | Turn off **Monitor Only** when you want switching. Kilohertz also suspends changes while LosslessSwitcher or an earlier local build is running. |
-| **Rate unavailable** | Check **System Settings → Privacy & Security → Automation → Kilohertz → Music**, then choose **Check Current Track**. |
-| **Device disconnected** | Reconnect the selected device or choose **System Default**. Choosing an output here leaves macOS audio routing unchanged. |
-| A different rate during buffering | Music can start at a lower rate and upgrade later. Kilohertz checks again for up to 24 seconds. |
-| A different rate after buffering | Check the formats your output supports. Kilohertz uses the nearest supported rate. **Prefer Same Rate Family** can select a lower multiple in the same family. |
+Unzip the download, drag **Kilohertz** to **Applications** and open it there.
 
-## What changed from LosslessSwitcher?
+Apple hasn’t notarized this beta. If macOS can’t verify Kilohertz, dismiss the alert. If you trust the download, go to **System Settings → Privacy & Security**, click **Open Anyway** next to Kilohertz and confirm. [Apple’s guide](https://support.apple.com/en-us/102445) explains the warning.
 
-Kilohertz is an independent English-language fork of Vincent Neo’s [LosslessSwitcher](https://github.com/vincentneo/LosslessSwitcher). Both apps aim to match the output to Music and support selecting a device, rate-family preferences and optional bit-depth switching.
+If macOS reports malware or a damaged app, discard that copy.
 
-| Behavior | [Upstream at the fork point](https://github.com/vincentneo/LosslessSwitcher/tree/d35aeed60291e04c6ac0aea1c3b1e21168c59c44) | Kilohertz |
-| --- | --- | --- |
-| Finding a track’s rate | Primarily reads playback logs | Queries Music directly, follows stream upgrades and uses recent playback reports as a fallback |
-| Confirming a switch | Updates the displayed rate from the chosen format | Reads back the device rate, retries once if needed and shows Music and output separately |
-| Watching playback | Automatic switching | Includes a monitor-only mode that suppresses writes and scripts |
+## Getting started
 
-## Testing and feedback
+Kilohertz lives in the menu bar. It has no Dock icon or main window.
 
-Built-in speakers have been tested at 44.1, 48 and 96 kHz. **External DAC reports are especially welcome.** Include your macOS version, the model and connection type, the two rates and whether you skipped or let the track end. Omit song names, device serial numbers and unrelated logs.
+1. In **Music → Settings → Playback**, turn on **Lossless Audio** for Apple Music streaming.
+2. When macOS asks whether Kilohertz can control Music, click **Allow**. Kilohertz reads the song’s sample rate without changing your queue.
+3. Play a song. Click the rate in the menu bar to see **Music** (the song) and **Output** (your device). Look for **Sample rates match**.
 
-Run `make test` for the offline suite. The optional playback tests control Music and can replace Playing Next. Read the [testing guide](docs/Testing.md) before running them.
+## Frequently asked questions
 
-[Switching, privacy and diagnostics](docs/Switching.md) · [Release notes](CHANGELOG.md) · [Building a release](docs/Release.md) · [Icon design](DESIGN.md)
+**Do I need an external DAC?**
+
+No. We’ve tested MacBook Pro speakers at 44.1, 48 and 96 kHz. If you use a DAC, select it in macOS and leave Kilohertz on **Output Device → System Default**.
+
+**Why don’t the rates match?**
+
+Give Music a few seconds to finish buffering. Check that **Monitor Only** is off and quit other copies of Kilohertz or LosslessSwitcher. Your device may only support certain rates.
+
+**What if I see “Rate unavailable”?**
+
+Enable Music under **System Settings → Privacy & Security → Automation → Kilohertz**, then choose **Check Current Track**.
+
+**Why did the audio briefly cut out?**
+
+Changing the rate can briefly interrupt every app using that device. Matching rates alone doesn’t guarantee gapless or bit-perfect playback.
+
+## Feedback
+
+To report a missed switch, open a GitHub issue with your macOS version, device model and the rates shown under **Music** and **Output**. Please omit song names and serial numbers. Reports from DAC users are especially welcome.
 
 ## Credits and license
 
-Based on [LosslessSwitcher by Vincent Neo](https://github.com/vincentneo/LosslessSwitcher/commit/d35aeed60291e04c6ac0aea1c3b1e21168c59c44). The fork replaces its playback detection and device-selection logic, removes the private MediaRemote dependency and adds independent output verification, diagnostics, tests and the Ribbon icon.
+Kilohertz is an independent fork of [Vincent Neo’s LosslessSwitcher](https://github.com/vincentneo/LosslessSwitcher). It adds direct Music checks, verifies each switch and lets you monitor rates without changing them.
 
-Kilohertz is distributed under the [GNU General Public License v3](LICENSE). It uses [SimplyCoreAudio](https://github.com/rnine/SimplyCoreAudio) and [Swift Atomics](https://github.com/apple/swift-atomics). Their [license notices](THIRD-PARTY-NOTICES.txt) are included in the app.
+[GPLv3](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.txt) · [Privacy and settings](docs/Switching.md#privacy-and-permissions) · [Developer guide](docs/Testing.md)

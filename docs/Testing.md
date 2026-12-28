@@ -1,8 +1,17 @@
-# Testing Kilohertz
+# Building and testing Kilohertz
+
+## Build from source
+
+1. Install Xcode 26 or later and open it once to finish setup.
+2. Clone this repository or unpack the source ZIP. Open Terminal in the folder containing `Kilohertz.xcodeproj` and the `Makefile`.
+3. Quit any running copy of Kilohertz and run `make build`. The first build downloads the two pinned Swift dependencies.
+4. In Finder, drag `dist/Kilohertz.app` to **Applications** and open it there. Follow [Getting started](../README.md#getting-started) to check your first song.
+
+The build uses a local ad hoc signature. You don’t need a paid Apple Developer account. After a rebuild, macOS may ask for Music access again.
 
 ## Build and test
 
-Use Xcode 26 or later with the macOS SDK. The app icon uses the Icon Composer format. Open `Kilohertz.xcodeproj` and select the Kilohertz scheme, or use these commands from the project root.
+Open `Kilohertz.xcodeproj` and select the Kilohertz scheme, or use these commands from the project root.
 
 | Command | Result |
 | --- | --- |
