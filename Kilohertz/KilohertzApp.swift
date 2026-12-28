@@ -23,7 +23,9 @@ struct KilohertzApp: App {
             MenuView(output: delegate.output) { delegate.monitor?.refresh() }
         } label: {
             if icon {
-                Image(systemName: "waveform")
+                Image("MenuMark")
+                    .renderingMode(.template)
+                    .accessibilityLabel("Kilohertz")
             } else {
                 SampleRateLabel(output: delegate.output)
             }

@@ -1,0 +1,69 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "extended-srgb:0.98039,0.99216,1.00000,1.00000",
+      "extended-srgb:0.83137,0.87451,0.93725,1.00000"
+    ]
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "Crest.svg",
+          "name": "Crest"
+        }
+      ],
+      "name": "Crest",
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.52
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "layers": [
+        {
+          "image-name": "Trough.svg",
+          "name": "Trough"
+        }
+      ],
+      "name": "Trough",
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.56
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "layers": [
+        {
+          "image-name": "Fold.svg",
+          "name": "Fold"
+        }
+      ],
+      "name": "Fold",
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.29
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

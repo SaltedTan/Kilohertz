@@ -40,7 +40,7 @@ Use Xcode 16 or later with the macOS SDK. Open `Kilohertz.xcodeproj` and select 
 | `make diagnose` | Print the default output, supported rates and up to 30 minutes of historical Music playback reports. No audio changes. |
 | `make monitor` | Start a read-only menu bar session and print observations as tracks change. This mode skips Automation and locks out device writes. Quit Kilohertz to end the session. |
 
-The app uses [SimplyCoreAudio](https://github.com/rnine/SimplyCoreAudio) and its Swift Atomics dependency. SwiftPM tests exercise the same code in [Playback.swift](Kilohertz/Logic/Playback.swift) that Xcode builds into the app. To regenerate the icon, run `swift Tools/RenderIcon.swift`.
+The app uses [SimplyCoreAudio](https://github.com/rnine/SimplyCoreAudio) and its Swift Atomics dependency. SwiftPM tests exercise the same code in [Playback.swift](Kilohertz/Logic/Playback.swift) that Xcode builds into the app. See the [icon design notes](DESIGN.md) for the editable Icon Composer layers, menu bar mark and PNG export instructions.
 
 For distribution, replace the local bundle identifier and configure your own signing team and notarization. Rebuilding an ad hoc signed app may cause macOS to request Automation access again.
 
