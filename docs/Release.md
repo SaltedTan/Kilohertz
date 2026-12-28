@@ -1,54 +1,61 @@
 # Preparing a Kilohertz beta
 
-This guide separates local verification from public distribution. Neither the Makefile nor the [CI workflow](../.github/workflows/ci.yml) publishes a release or sends an app to Apple.
+The first beta uses a free ad hoc signature. Expect Gatekeeper to ask for approval on a downloaded copy. The Makefile, [preparation script](../Tools/PrepareBeta.sh) and [CI workflow](../.github/workflows/ci.yml) run locally on the build machine. None creates a tag, publishes a release or submits an app to Apple.
 
-## Local verification
+## Verify a build
 
-Use a clean source checkout and Xcode 26 or newer. Confirm the marketing version, build number and bundle identifier in both Xcode configurations. For 0.3.0 (12) the identifier is `io.github.saltedtan.kilohertz`. Keep the identifier stable across releases so settings and permissions continue to work.
+Use Xcode 26 or later. Check the marketing version, build number and bundle ID in both Xcode configurations. For 0.3.0 (12) the ID is `io.github.saltedtan.kilohertz`. Keep the ID stable across upgrades.
+
+For a new build, use a clean checkout and an empty output directory. Keep any previously tested archive intact. Rebuilding can change the signature and checksum.
 
 ```sh
 make test
-make package DIST=dist/0.3.0-12
-(cd dist/0.3.0-12 && shasum -a 256 -c Kilohertz-0.3.0-12-local.zip.sha256)
+make package DIST=dist/candidate
 ```
 
-The package target builds an ad hoc signed app and unpacks its ZIP. It checks the signature, both architectures, the Automation entitlement and the bundled license files. It also rejects executables containing local user paths. The `-local.zip` is for development only. Its checksum applies only to those exact bytes.
+The package target verifies the extracted app’s signature, architectures, Automation entitlement and bundled licenses. It also checks for local user paths. Record the source commit and keep the resulting ZIP and its checksum together.
 
-- Check the [release notes](../CHANGELOG.md), [README](../README.md), screenshot, issue forms, dependency pins and license texts. Update the notices if a dependency changes.
-- Review the files and commit metadata intended for public view. Inspect the history with `gitleaks git --redact` if available. Exclude local test configurations, paths, logs, signing material and personal data.
-- When preparing a new repository, push only the intended branch and its release tag. The fork inherits upstream tags and history. Preserve the original copyright, license and attribution.
-- Run the [live checks](Testing.md) separately on a test Mac. Check the version under **About Kilohertz**, first launch with Music closed, consent and denial, monitoring, ordinary playlist transitions, rapid skips and quitting. Record what hardware and OS versions were actually tested.
+- Check the [changelog](../CHANGELOG.md), [README](../README.md), screenshot, issue forms, dependency pins and licenses. Update the notices when dependencies change.
+- Review the public files and commit metadata. Exclude private playlist configurations, logs, credentials and signing material. Scan with `gitleaks git --redact` if available.
+- Test the actual ZIP on a Mac with Gatekeeper enabled. Follow the [installation steps](../README.md#installation), including **Open Anyway** if prompted. Stop if macOS reports malware or damage.
+- Run the [first-launch and playback checks](Testing.md). Verify consent, denial, recovery, relaunch and the version under **About Kilohertz**. Record the hardware, macOS version and SHA-256 of the ZIP you tested.
 
-## Distribution signing
+## Assemble the free beta
 
-For a downloadable beta, use a **Developer ID Application** certificate and a configured Apple notarization account. Confirm ownership of the identifier before the first public build. Keep signing keys and notarization credentials in Keychain. Never put them in the repository, workflow or release ZIP.
+From the repository root, use the tested ZIP, its original build commit and the source revision intended for the release. For [0.3.0 Beta 1](releases/v0.3.0-beta.1.md), build 12 came from `fe89151`. The tested app ZIP has SHA-256 `93578dc3c667589ac4a58630825b5b2697dd67563b4fe7a2e8e935b2934c64aa`.
 
-1. From the exact candidate commit, select the Kilohertz scheme in Xcode, choose **Any Mac** and use **Product → Archive**. Verify the archived version, build and team in Organizer.
-2. When authorized to send the build to Apple, use Organizer’s **Distribute App → Developer ID** flow for direct distribution with notarization. Retain hardened runtime, the Music Automation entitlement and a secure timestamp. Export the accepted, stapled app into an empty directory.
-3. Check the exported app with the commands below. Use the final signed app for installation tests. Running `make package` again would generate a new ad hoc build.
+```sh
+Tools/PrepareBeta.sh v0.3.0-beta.1 \
+  dist/0.3.0-12/Kilohertz-0.3.0-12-local.zip fe89151 HEAD
+(cd dist/v0.3.0-beta.1/assets && shasum -a 256 -c *.sha256)
+```
+
+The final argument defaults to `HEAD`. Local edits are included only if the supplied Git tree contains them. The script rejects changes to the app inputs since the tested build. It copies the verified app ZIP unchanged, exports the project from the requested tree and includes both libraries’ sources and licenses from the pinned Xcode checkouts in `.build/xcode/SourcePackages/checkouts`. Those checkouts are populated by the app build. The source ZIP’s `Dependencies` folder is for reference. Xcode resolves the original pins when rebuilding.
+
+The script refuses to overwrite an existing candidate. Use a different output root, for example `DIST=dist/recheck`, to repeat preparation.
+
+- **assets/** contains the universal macOS ZIP, the source ZIP and their individual SHA-256 files. Keep the four files together.
+- **RELEASE_NOTES.md** contains the GitHub release text. Check its asset names and installation steps.
+- **MANIFEST.txt** records the proposed tag, app build, original app commit and project source tree. Keep this record locally.
+
+## Before publishing
+
+1. Confirm the intended release commit’s tree (`git rev-parse 'HEAD^{tree}'`) matches the source tree in the manifest. Extract the source ZIP and run the build and offline tests from it.
+2. Check the target repository and branch. The development branch is `fork/main`. Local `main` and the inherited tags belong to upstream. Preserve the original history, attribution and GPLv3 license.
+3. Once publication is authorized, use the matching commit for the proposed tag and mark the GitHub release as a **prerelease**. Use the prepared notes and attach all four assets, including the corresponding source and build instructions. Confirm CI passes.
+4. Verify the downloads and checksums. Replace the README’s preview notice with the real release link and update the changelog.
+
+## Optional Developer ID distribution
+
+A future notarized release needs a Developer ID Application certificate and an Apple notarization account. Keep credentials in Keychain. Use Xcode Organizer to archive the exact release commit for **Any Mac** and, when authorized, distribute via the Developer ID flow. Preserve hardened runtime, the Automation entitlement and a secure timestamp.
+
+Check the exported, stapled app before making a new ZIP. Repeat installation tests and generate fresh checksums for those bytes. Update the signing guidance in the README and release notes.
 
 ```sh
 codesign --verify --strict --all-architectures --verbose=2 Kilohertz.app
 codesign -dv --verbose=4 Kilohertz.app
 codesign -d --entitlements - Kilohertz.app
 lipo -archs Kilohertz.app/Contents/MacOS/Kilohertz
-if LC_ALL=C grep -aFq '/Users/' Kilohertz.app/Contents/MacOS/Kilohertz; then echo "Check for local paths before distribution"; fi
 xcrun stapler validate Kilohertz.app
 spctl --assess --type execute --verbose=4 Kilohertz.app
 ```
-
-Expect a Developer ID Application authority, the intended team and bundle ID, hardened runtime, a timestamp, Apple Events permission, both `arm64` and `x86_64`, a valid ticket and a successful Gatekeeper assessment.
-
-## Final archive and GitHub prerelease
-
-From the export directory, create the ZIP and its checksum after signing and stapling.
-
-```sh
-ditto -c -k --sequesterRsrc --keepParent Kilohertz.app Kilohertz-0.3.0-macOS.zip
-shasum -a 256 Kilohertz-0.3.0-macOS.zip > Kilohertz-0.3.0-macOS.zip.sha256
-shasum -a 256 -c Kilohertz-0.3.0-macOS.zip.sha256
-```
-
-- Expand the final ZIP on a clean Mac, repeat the signature and Gatekeeper checks and test the copy in **Applications**. Check the Automation prompt and settings after relaunch.
-- Prepare a GitHub prerelease for the exact source commit. Include the signed archive, its checksum, installation steps, known limitations and a link to the matching complete source and build instructions under GPLv3. Retain access to the pinned dependency sources. Verify the source archive actually builds.
-- Confirm the release tag, source links and asset names before updating the README with a download link. Keep the beta marked as a prerelease until stable.

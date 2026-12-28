@@ -60,10 +60,12 @@ Run these commands from the project root. When prompted, allow the app running t
 
 | Command | What it checks |
 | --- | --- |
-| `make test-preflight` | Checks the running apps, supported output rates, paused song and playlist without changing playback. Each live run repeats these checks. |
+| `make test-preflight` | Checks that Kilohertz and Music have finished launching, then checks supported output rates, the paused song and the playlist without changing playback. Each live run repeats these checks. |
 | `make test-live` | Seeks to three seconds before each song ends and lets Music advance naturally 20 times. Returning to the start of a short playlist is excluded from the count. |
 | `make test-skip` | Selects the next specified song directly five times. Checks and times each transition. |
 | `make test-stress` | Runs five rapid skip, pause and resume sequences and checks that the speakers settle at the final track’s rate. |
+
+If preflight says an app hasn't finished launching, check for a macOS security prompt. Wait until the Kilohertz menu and Music are available, then retry. A process can appear in Activity Monitor while Gatekeeper is still waiting.
 
 Natural playback starts at track 1 because selecting a single song can leave an unrelated song queued next. To exercise another pair anywhere in a playlist, give `make test-skip` its own optional `.kilohertz-test-skip.json`. Git ignores both configuration files. This example selects tracks 4 and 5 in playlist order.
 

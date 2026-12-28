@@ -90,6 +90,25 @@ private final class SimulatedPlayer: PlaybackIO {
 
 @MainActor
 final class PlaybackToolTests: XCTestCase {
+    func testPreflightRejectsAnAppWaitingForGatekeeper() throws {
+        struct App: PlaybackApplication {
+            var isFinishedLaunching = false
+            var isTerminated = false
+        }
+        var app = App()
+        for name in ["Kilohertz", "Music"] {
+            XCTAssertThrowsError(try app.requireReady(name)) { error in
+                let message = String(describing: error)
+                XCTAssertTrue(message.contains(name))
+                XCTAssertTrue(message.contains("security prompt"))
+            }
+        }
+        app.isFinishedLaunching = true
+        try app.requireReady("Kilohertz")
+        app.isTerminated = true
+        XCTAssertThrowsError(try app.requireReady("Kilohertz"))
+    }
+
     private func run(_ player: SimulatedPlayer, _ mode: String, _ count: Int = 1) throws {
         try Session(fixture: .init(playlist: "test", rates: player.rates), io: player, log: { _ in }).run(mode, count: count)
     }

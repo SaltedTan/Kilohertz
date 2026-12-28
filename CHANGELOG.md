@@ -1,8 +1,8 @@
 # Release notes
 
-## 0.3.0 beta · Build 12 · Unreleased
+## 0.3.0 Beta 1 · Build 12 · Unreleased
 
-Kilohertz is a macOS menu bar app for listeners who switch between Apple Music tracks recorded at different sample rates. This is the first public beta candidate. It targets macOS 15 or later on Apple silicon and Intel.
+Kilohertz is a macOS menu bar app for listeners who switch between Apple Music tracks recorded at different sample rates. This first beta candidate targets macOS 15 or later on Apple silicon and Intel. It uses a local signature without Apple notarization. See the [installation notes](docs/releases/v0.3.0-beta.1.md#install) for the first launch.
 
 ### What to try
 

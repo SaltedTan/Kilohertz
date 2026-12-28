@@ -1,6 +1,23 @@
 import AppKit
 import CoreAudio
 
+protocol PlaybackApplication {
+    var isFinishedLaunching: Bool { get }
+    var isTerminated: Bool { get }
+}
+
+extension NSRunningApplication: PlaybackApplication {}
+
+extension PlaybackApplication {
+    // Launch Services lists a process while Gatekeeper is still holding it.
+    func requireReady(_ name: String) throws {
+        guard !isTerminated else { throw Failure("\(name) quit. Reopen it and retry.") }
+        guard isFinishedLaunching else {
+            throw Failure("\(name) hasn't finished launching. Check for a macOS security prompt and retry once the app is open.")
+        }
+    }
+}
+
 // Observe the real default output independently of Kilohertz. Never write its rate.
 struct Speakers {
     private let id: AudioDeviceID
@@ -54,6 +71,8 @@ struct Speakers {
               let music = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").first else {
             throw Failure("Start Music and exactly one copy of Kilohertz first.")
         }
+        try app.requireReady("Kilohertz")
+        try music.requireReady("Music")
         guard let prefs = UserDefaults(suiteName: bundle), !prefs.bool(forKey: "MonitorOnly"),
               prefs.string(forKey: "DeviceUID") == nil, (prefs.string(forKey: "ScriptPath") ?? "").isEmpty,
               NSRunningApplication.runningApplications(withBundleIdentifier: "com.vincent-neo.LosslessSwitcher").isEmpty else {
