@@ -60,7 +60,7 @@ while identity=$(plutil -extract "pins.$i.identity" raw "$pins" 2>/dev/null); do
     [[ $revision =~ ^[0-9a-f]{40}$ ]] || fail "Invalid pin for $identity."
     case "$identity" in
         simplycoreaudio) repo=SimplyCoreAudio; files=(Package.swift Sources LICENSE.md) ;;
-        swift-atomics) repo=swift-atomics; files=(Package.swift Sources LICENSE.txt Utilities generate-sources) ;;
+        swift-atomics) repo=swift-atomics; files=(Package.swift Sources LICENSE.txt Utilities) ;;
         *) fail "Review source and licensing for new dependency $identity." ;;
     esac
     git -C ".build/xcode/SourcePackages/checkouts/$repo" archive --prefix="$repo/" "$revision" "${files[@]}" |
