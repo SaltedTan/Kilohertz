@@ -48,6 +48,10 @@ struct MenuView: View {
             }
         }
         Divider()
+        Button("Copy Diagnostics") {
+            let report = output.diagnostics(version: currentVersion, build: currentBuild)
+            if !Diagnostics.copy(report, to: .general) { NSSound.beep() }
+        }
         Menu("About Kilohertz") {
             Text("Kilohertz \(currentVersion) (\(currentBuild))")
             Text("Based on LosslessSwitcher by Vincent Neo")

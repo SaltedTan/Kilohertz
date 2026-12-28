@@ -23,8 +23,26 @@ protocol OutputHardware {
     var defaultOutputID: UInt32? { get }
     func read(_ device: OutputDevice) -> AudioFormat?
     func supportedRates(for device: OutputDevice) -> [Int]
+    func details(for device: OutputDevice) -> OutputDetails?
     func physicalFormats(for device: OutputDevice) -> [AudioFormat]
     func write(_ format: AudioFormat, to device: OutputDevice) -> Bool
+}
+
+// Only fixed app messages are eligible for both the menu and copied reports.
+enum OutputStatus: String {
+    case waitingForMusic = "Waiting for Music"
+    case checkingMusic = "Checking Music…"
+    case waitingForPlayback = "Waiting for playback"
+    case rateUnavailable = "Rate unavailable · Check Music Automation access"
+    case waitingForReport = "Waiting for the next playback report"
+    case outputUnavailable = "Output unavailable"
+    case waitingForDevice = "Waiting for selected output"
+    case waitingForFormat = "Waiting for output format"
+    case switching = "Switching…"
+    case unsupported = "No supported output rate"
+    case rejected = "Output refused the requested format"
+    case unconfirmed = "Couldn’t confirm the output format"
+    case scriptFailed = "Couldn’t run the selected script"
 }
 
 @MainActor
@@ -46,8 +64,26 @@ final class OutputDevices: ObservableObject {
     @Published private(set) var device: OutputDevice?
     @Published private(set) var actual: AudioFormat?
     @Published private(set) var source: AudioFormat?
-    @Published private(set) var status: String? = "Waiting for Music"
+    @Published private(set) var status: OutputStatus? = .waitingForMusic
     @Published private(set) var conflict = false
+    var musicAccess: MusicAccess = .notChecked
+    private(set) var detectionMS: Int?
+    private(set) var requested: AudioFormat?
+    private(set) var recentSwitches: [SwitchRecord] = []
+
+    var statusText: String? {
+        if let status { return status.rawValue }
+        guard let actual, let source else { return nil }
+        return actual.rate == source.rate ? "Sample rates match" : "Sample rates differ"
+    }
+
+    func diagnostics(version: String, build: String) -> String {
+        let details = device.flatMap(hardware.details)
+        let rates = device.map(hardware.supportedRates) ?? []
+        let scriptConfigured = !(defaults.string(forKey: Preference.script) ?? "").isEmpty
+        return Diagnostics.report(version: version, build: build, output: self, details: details,
+                                  rates: rates, scriptConfigured: scriptConfigured)
+    }
 
     @Published var selectedUID: String? {
         didSet {
@@ -166,12 +202,13 @@ final class OutputDevices: ObservableObject {
         }
     }
 
-    func updateSource(_ format: AudioFormat?, status: String?) {
+    func updateSource(_ format: AudioFormat?, status: OutputStatus?, detectionMS: Int? = nil) {
         source = format
         self.status = status
+        self.detectionMS = detectionMS
         apply()
         if readOnly {
-            let state = format?.label ?? status ?? "Unknown"
+            let state = format?.label ?? status?.rawValue ?? "Unknown"
             let line = "Music   \(state)    Output   \(actual?.label ?? "—")    Monitor only\n"
             FileHandle.standardOutput.write(Data(line.utf8))
         }
@@ -180,19 +217,20 @@ final class OutputDevices: ObservableObject {
     private func apply() {
         verification?.cancel()
         verification = nil
+        requested = nil
         if pendingWrite?.device != device { pendingWrite = nil }
         actual = device.flatMap(hardware.read)
         waitingForOutput = true
         guard let device else {
             if source != nil {
-                status = selectedUID == nil ? "Output unavailable" : "Waiting for selected output"
+                status = selectedUID == nil ? .outputUnavailable : .waitingForDevice
                 outputLog.info("Waiting for output device")
             }
             return
         }
         guard let actual else {
             if source != nil {
-                status = "Waiting for output format"
+                status = .waitingForFormat
                 outputLog.info("Waiting for output format")
             }
             recoverOutput()
@@ -210,7 +248,7 @@ final class OutputDevices: ObservableObject {
         // A skip back can initially look like a match, then the skipped track's
         // write lands. Let that one request settle before deciding the new plan.
         if let pending = pendingWrite, !pending.target.matches(actual), .now < pending.deadline {
-            status = "Switching…"
+            status = .switching
             verification = Task { [weak self] in
                 while ContinuousClock.now < pending.deadline {
                     do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
@@ -228,7 +266,7 @@ final class OutputDevices: ObservableObject {
         let rates = hardware.supportedRates(for: device)
         guard !rates.isEmpty else {
             waitingForOutput = true
-            status = "No supported output rate"
+            status = .unsupported
             outputLog.info("Waiting for supported output rates")
             recoverOutput()
             return
@@ -239,9 +277,11 @@ final class OutputDevices: ObservableObject {
         )
         outputLog.info("Source=\(source.rate) Hz, output=\(actual.rate) Hz, plan=\(String(describing: plan), privacy: .public)")
         guard plan != .unchanged else { return }
-        status = "Switching…"
+        status = .switching
         verification = Task { [weak self] in
             guard let self else { return }
+            // Keep this task's record separate from any newer switch that cancels it.
+            var record: SwitchRecord?
             let result = await plan.execute(allowed: {
                 guard !self.isMonitoring, self.device == device else { return false }
                 if let uid = self.selectedUID { return device.uid == uid }
@@ -249,7 +289,15 @@ final class OutputDevices: ObservableObject {
             }, write: { target in
                 self.checkForConflict()
                 guard !self.isMonitoring else { return false }
+                if record == nil {
+                    let entry = SwitchRecord(source: source, before: actual, target: target, detectionMS: self.detectionMS)
+                    record = entry
+                    self.requested = target
+                    self.recentSwitches.insert(entry, at: 0)
+                    if self.recentSwitches.count > 5 { self.recentSwitches.removeLast() }
+                }
                 let accepted = self.hardware.write(target, to: device)
+                record?.requests.append(accepted)
                 if accepted, self.device == device {
                     self.pendingWrite = (device, target, .now + .seconds(1))
                 }
@@ -257,9 +305,11 @@ final class OutputDevices: ObservableObject {
                 return accepted
             }, read: {
                 self.actual = self.hardware.read(device)
+                record?.readback = self.actual
                 outputLog.info("Readback=\(self.actual?.rate ?? 0) Hz")
                 return self.actual
             }, retryDelay: .milliseconds(700))
+            record?.finish(result)
             outputLog.info("Switch result=\(String(describing: result), privacy: .public), cancelled=\(Task.isCancelled)")
             guard !Task.isCancelled else { return }
             self.verification = nil
@@ -268,10 +318,10 @@ final class OutputDevices: ObservableObject {
             case .skipped:
                 self.status = nil
                 self.reloadDevices()
-            case .unsupported: self.status = "No supported output rate"
-            case .rejected: self.status = "Output refused the requested format"
+            case .unsupported: self.status = .unsupported
+            case .rejected: self.status = .rejected
             case .unconfirmed:
-                self.status = "Couldn’t confirm the output format"
+                self.status = .unconfirmed
                 if self.actual == nil { self.reloadDevices() }
             case .verified(let value):
                 self.status = nil
@@ -293,7 +343,7 @@ final class OutputDevices: ObservableObject {
                 let task = try NSUserUnixTask(url: URL(fileURLWithPath: path))
                 try await task.execute(withArguments: arguments)
             } catch {
-                status = "Couldn’t run the selected script"
+                status = .scriptFailed
             }
         }
     }
