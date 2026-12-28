@@ -76,7 +76,9 @@ Changing the rate can briefly interrupt every app using that device. Matching ra
 
 ## Feedback
 
-To report a missed switch, [open a GitHub issue](https://github.com/SaltedTan/Kilohertz/issues/new/choose) with your macOS version, device model and the rates shown under **Music** and **Output**. Please omit song names and serial numbers. Reports from DAC users are especially welcome.
+To report a missed switch, [open a GitHub issue](https://github.com/SaltedTan/Kilohertz/issues/new/choose) with your macOS version, device model and the rates shown under **Music** and **Output**. Reports from DAC users are especially welcome.
+
+If your build includes [**Copy Diagnostics**](docs/Switching.md#diagnostics), choose it from the menu just after a missed switch. Review the text before pasting it into the issue. Please omit song names, personal paths and serial numbers.
 
 ## Credits and license
 

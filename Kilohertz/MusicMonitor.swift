@@ -10,14 +10,19 @@ private let log = Logger(subsystem: "io.github.saltedtan.kilohertz", category: "
 private actor MusicReader {
     // macOS can wait indefinitely for the user. Keep that wait off the main
     // thread and outside the short timeout for actual Music queries.
-    func requestAccess(to pid: pid_t) -> Bool {
-        guard !Task.isCancelled else { return false }
+    func requestAccess(to pid: pid_t) -> MusicAccess {
+        guard !Task.isCancelled else { return .notChecked }
         let target = NSAppleEventDescriptor(processIdentifier: pid)
         let status = AEDeterminePermissionToAutomateTarget(
             target.aeDesc, AEEventClass(kAECoreSuite), AEEventID(kAEGetData), true
         )
         log.info("Music Automation status=\(status)")
-        return status == noErr
+        switch status {
+        case noErr: return .allowed
+        case OSStatus(errAEEventNotPermitted): return .denied
+        case OSStatus(errAEEventWouldRequireUserConsent): return .needsConsent
+        default: return .unavailable
+        }
     }
 
     func currentTrack() -> MusicReply {
@@ -117,7 +122,7 @@ final class MusicMonitor {
         lastEvent = now
         guard playing else {
             pending?.cancel()
-            output.updateSource(nil, status: "Waiting for Music")
+            output.updateSource(nil, status: .waitingForMusic)
             return
         }
         // Core Media can report playback just before the player notification.
@@ -129,7 +134,7 @@ final class MusicMonitor {
     func refresh(since: Date? = nil) {
         let start = ContinuousClock.now
         pending?.cancel()
-        output.updateSource(nil, status: "Checking Music…")
+        output.updateSource(nil, status: .checkingMusic)
         pending = Task { [applications, output, reader, reports] in
             let instance = await applications.resolve(
                 playing: since != nil, isRunning: { !$0.isTerminated },
@@ -142,7 +147,7 @@ final class MusicMonitor {
             guard !Task.isCancelled else { return }
             guard let music = instance, !music.isTerminated else {
                 log.info("No running Music application")
-                output.updateSource(nil, status: "Waiting for Music")
+                output.updateSource(nil, status: .waitingForMusic)
                 return
             }
             let pid = music.processIdentifier
@@ -156,7 +161,10 @@ final class MusicMonitor {
                 since: since, switchDepth: output.switchDepth,
                 requestAccess: {
                     guard output.readMusicDirectly else { return false }
-                    return await reader.requestAccess(to: pid)
+                    let access = await reader.requestAccess(to: pid)
+                    guard !Task.isCancelled, !music.isTerminated else { return false }
+                    output.musicAccess = access
+                    return access == .allowed
                 },
                 currentTrack: {
                     guard output.readMusicDirectly else { return .unavailable }
@@ -177,13 +185,10 @@ final class MusicMonitor {
                 case .format(let format):
                     let elapsed = Int(start.duration(to: .now) / .milliseconds(1))
                     log.info("Applying Music rate=\(format.rate) Hz after \(elapsed) ms")
-                    output.updateSource(format, status: nil)
-                case .idle: output.updateSource(nil, status: "Waiting for playback")
+                    output.updateSource(format, status: nil, detectionMS: elapsed)
+                case .idle: output.updateSource(nil, status: .waitingForPlayback)
                 case .unavailable:
-                    let message = output.readMusicDirectly
-                        ? "Rate unavailable · Check Music Automation access"
-                        : "Waiting for the next playback report"
-                    output.updateSource(nil, status: message)
+                    output.updateSource(nil, status: output.readMusicDirectly ? .rateUnavailable : .waitingForReport)
                 }
             }
             log.info("Finished Music checks, cancelled=\(Task.isCancelled), terminated=\(music.isTerminated)")

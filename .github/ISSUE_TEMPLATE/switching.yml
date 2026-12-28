@@ -36,7 +36,7 @@ body:
     id: rates
     attributes:
       label: What did the Kilohertz menu show?
-      description: Include the previous rate, Music, Output and the status line. Did Check Current Track help?
+      description: If available, choose Copy Diagnostics before refreshing, review the text and paste it here. Otherwise include the previous rate, Music, Output and the status line. Did Check Current Track help?
       placeholder: "Started at 96 kHz. Music showed 44.1 kHz, Output stayed at 96 kHz."
     validations:
       required: true

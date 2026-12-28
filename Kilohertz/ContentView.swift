@@ -17,10 +17,8 @@ struct ContentView: View {
         } else if output.isMonitoring {
             Text("Monitoring only")
         }
-        if let status = output.status {
+        if let status = output.statusText {
             Text(status)
-        } else if let actual = output.actual, let source = output.source {
-            Text(actual.rate == source.rate ? "Sample rates match" : "Sample rates differ")
         }
     }
 }

@@ -37,6 +37,14 @@ final class CoreAudioOutput: OutputHardware {
         (resolve(output)?.nominalSampleRates ?? []).compactMap { Int(exactly: $0) }
     }
 
+    func details(for output: OutputDevice) -> OutputDetails? {
+        guard let device = resolve(output) else { return nil }
+        // The model is shared by devices of the same type. Never fall back to
+        // the user-editable display name, model UID or individual device UID.
+        let model = try? AudioHardwareObject(id: device.id).modelName
+        return OutputDetails(model: model == output.uid ? nil : model, connection: device.transportType?.rawValue)
+    }
+
     private func formats(for stream: AudioStream) -> [AudioStreamBasicDescription] {
         guard let current = stream.physicalFormat else { return [] }
         return (stream.availablePhysicalFormats ?? []).map(\.mFormat).filter {

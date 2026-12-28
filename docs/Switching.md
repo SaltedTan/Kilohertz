@@ -18,6 +18,14 @@ Only choose scripts you trust. They run with your user permissions and can indep
 
 ## Diagnostics
 
+In builds after Beta 1, choose **Copy Diagnostics** from the menu before refreshing the track or restarting Kilohertz. Paste the text into a note to review it before sharing. Kilohertz puts the report on this Mac’s clipboard and sends nothing.
+
+The report includes the app and macOS versions, app architecture, selected output’s connection and model when available, supported rates, relevant settings and the last Music Automation result. Copying never requests permission, queries Music or changes the output. The report omits track names, device display names, unique identifiers and script paths. Check the model supplied by your audio driver for personal information.
+
+**Requested** shows the format Kilohertz asked the device to use for the current decision. It can differ from **Music** when the device needs a fallback. **None** means Kilohertz made no request for that decision. The last five switches across all outputs stay in memory until you quit. Each entry groups retries with the original request. Detection time starts when Kilohertz begins checking Music. Verification time starts at the first hardware request and includes any retry.
+
+### Detailed logs
+
 The macOS unified log records player events, rate decisions, Core Audio requests and readbacks. To inspect the last five minutes without launching another copy, run this command in Terminal.
 
 ```sh

@@ -37,4 +37,4 @@ body:
     id: notes
     attributes:
       label: Other observations
-      description: Mention interruptions, unsupported formats or bit-depth behavior if relevant.
+      description: Mention interruptions, unsupported formats or bit-depth behavior. If available, use Copy Diagnostics and review the text for personal information before pasting it here.

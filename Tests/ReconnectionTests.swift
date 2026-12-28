@@ -2,7 +2,7 @@ import XCTest
 @testable import Switching
 
 @MainActor
-private final class SimulatedHardware: OutputHardware {
+final class SimulatedHardware: OutputHardware {
     let speakers = OutputDevice(id: 1, uid: "built-in", name: "Speakers")
     let dac = OutputDevice(id: 2, uid: "usb", name: "USB DAC")
     let reconnected = OutputDevice(id: 3, uid: "usb", name: "USB DAC")
@@ -11,7 +11,9 @@ private final class SimulatedHardware: OutputHardware {
     var formats: [UInt32: AudioFormat] = [1: .init(rate: 48_000), 2: .init(rate: 48_000)]
     var rates = [44_100, 48_000]
     var rateReads = 0
+    var deviceDetails: OutputDetails?
     var writes: [(OutputDevice, AudioFormat)] = []
+    var acceptsWrites = true
     var onWrite: (() -> Void)?
 
     func read(_ device: OutputDevice) -> AudioFormat? {
@@ -24,9 +26,11 @@ private final class SimulatedHardware: OutputHardware {
         return rates
     }
     func physicalFormats(for device: OutputDevice) -> [AudioFormat] { [] }
+    func details(for device: OutputDevice) -> OutputDetails? { deviceDetails }
 
     func write(_ format: AudioFormat, to device: OutputDevice) -> Bool {
         writes.append((device, format))
+        guard acceptsWrites else { return false }
         formats[device.id] = format
         onWrite?()
         return true
@@ -98,7 +102,7 @@ final class ReconnectionTests: XCTestCase {
         let (hardware, output) = await beginDelayedSpeakerSwitch()
         var verified = [Int]()
         output.onVerified = { verified.append($0.rate) }
-        output.updateSource(nil, status: "Checking Music…")
+        output.updateSource(nil, status: .checkingMusic)
         output.updateSource(.init(rate: 48_000), status: nil)
         XCTAssertEqual(hardware.writes.count, 1)
 
@@ -120,13 +124,31 @@ final class ReconnectionTests: XCTestCase {
         XCTAssertEqual(output.actual?.rate, 44_100)
     }
 
+    func testCopyDuringVerificationDoesNotRestartOrCompleteTheSwitch() async {
+        let (hardware, output) = await beginDelayedSpeakerSwitch()
+        let pending = output.verification
+        let report = output.diagnostics(version: "test", build: "1")
+        XCTAssertTrue(report.contains("Requested: 96000 Hz"))
+        XCTAssertTrue(report.contains("accepted | readback unavailable | pending"))
+        XCTAssertEqual(hardware.writes.count, 1)
+        XCTAssertFalse(pending?.isCancelled ?? true)
+
+        output.monitorOnly = true
+        await pending?.value
+        let cancelled = output.diagnostics(version: "test", build: "1")
+        XCTAssertTrue(cancelled.contains("Requested: none"))
+        XCTAssertTrue(cancelled.contains("verification stopped after "))
+        XCTAssertFalse(cancelled.contains("verified after "))
+        XCTAssertEqual(hardware.writes.count, 1)
+    }
+
     func testPauseAndMonitorOnlyCancelCorrectionAfterRapidSkip() async {
         for pause in [true, false] {
             let (hardware, output) = await beginDelayedSpeakerSwitch()
             output.updateSource(.init(rate: 48_000), status: nil)
             let settling = output.verification
             if pause {
-                output.updateSource(nil, status: "Waiting for playback")
+                output.updateSource(nil, status: .waitingForPlayback)
             } else {
                 output.monitorOnly = true
             }
@@ -149,7 +171,7 @@ final class ReconnectionTests: XCTestCase {
         output.onVerified = { verified.append($0.rate) }
         let sequence = (0..<20).map { [96_000, 44_100, 48_000, 44_100, 96_000, 48_000][$0 % 6] }
         for rate in sequence {
-            output.updateSource(nil, status: "Checking Music…")
+            output.updateSource(nil, status: .checkingMusic)
             var elapsed = Duration.zero
             await Playback.observe(
                 since: .now, switchDepth: false,
@@ -163,12 +185,13 @@ final class ReconnectionTests: XCTestCase {
             )
             await output.verification?.value
             XCTAssertEqual(output.actual?.rate, rate)
-            output.updateSource(nil, status: "Waiting for playback")
+            output.updateSource(nil, status: .waitingForPlayback)
             output.updateSource(.init(rate: rate), status: nil)
             await output.verification?.value
         }
         XCTAssertEqual(hardware.writes.map(\.1.rate), sequence)
         XCTAssertEqual(verified, sequence)
+        XCTAssertEqual(output.recentSwitches.map(\.target.rate), Array(sequence.suffix(5).reversed()))
     }
 
     func testBufferedTracksSwitchBuiltInSpeakersOncePerChange() async {
@@ -186,7 +209,7 @@ final class ReconnectionTests: XCTestCase {
         for (initial, next, ready) in [(44_100, 96_000, 5_500), (96_000, 44_100, 1_200),
                                       (48_000, 96_000, 8_949)] {
             var elapsed = Duration.zero
-            output.updateSource(nil, status: "Checking Music…")
+            output.updateSource(nil, status: .checkingMusic)
             await Playback.observe(
                 since: .now, switchDepth: false,
                 currentTrack: { .playing(elapsed < .milliseconds(ready) ? initial : next) },
@@ -264,6 +287,9 @@ final class ReconnectionTests: XCTestCase {
         output.updateSource(.init(rate: 44_100), status: nil)
         await output.verification?.value
         XCTAssertEqual(hardware.writes.map(\.1.rate), [44_100, 44_100])
+        let report = output.diagnostics(version: "test", build: "1")
+        XCTAssertTrue(report.contains("accepted, retry accepted | readback 44100 Hz | verified after "))
+        XCTAssertEqual(output.recentSwitches.count, 1)
         XCTAssertEqual(output.actual?.rate, 44_100)
         XCTAssertEqual(verified, [44_100])
         XCTAssertNil(output.status)
@@ -382,7 +408,7 @@ final class ReconnectionTests: XCTestCase {
             let output = makeOutput(hardware)
             output.updateSource(.init(rate: 44_100), status: nil)
             if pause {
-                output.updateSource(nil, status: "Waiting for playback")
+                output.updateSource(nil, status: .waitingForPlayback)
             } else {
                 output.monitorOnly = true
             }
@@ -391,7 +417,7 @@ final class ReconnectionTests: XCTestCase {
             await output.verification?.value
             XCTAssertEqual(output.actual?.rate, 48_000)
             XCTAssertTrue(hardware.writes.isEmpty)
-            if pause { XCTAssertEqual(output.status, "Waiting for playback") }
+            if pause { XCTAssertEqual(output.status, .waitingForPlayback) }
         }
     }
 
