@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest a new feature or an improvement to Kilohertz.
+title: "[Feature] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please [search existing issues](https://github.com/SaltedTan/Kilohertz/issues) first.
+        Leave out song names, personal paths, serial numbers and device IDs.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe when you run into the problem and what gets in the way.
+      placeholder: I want automatic switching on my USB DAC, but I have to turn on Monitor Only every time I switch to the built-in speakers for calls.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What would you like Kilohertz to do?
+      placeholder: Remember Monitor Only separately for each output, even when I use System Default.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else that would help?
+      description: Share any workarounds or alternatives you've tried. Include your device model and connection if relevant.
