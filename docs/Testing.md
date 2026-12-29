@@ -35,7 +35,7 @@ Run `swift test --filter MenuStatusTests` for offline checks with simulated devi
 
 1. Open the popover with Music paused. Start a song. Check the heading and both rates. Try ⌘R during a switch and after it settles. The first press should leave verification alone. With direct reading off, both the button and ⌘R should leave playback reports intact.
 2. Under **Match sample rate on**, select a device by name, then return to **System Default**. Check the selection mark and confirm the Mac’s sound output stays unchanged. Long names should leave the arrows visible.
-3. Turn off **Switch Automatically** and play a song at another rate. The readings can differ in **Monitor Only**. Turn switching back on and check the result. Throughout this guide, enabling Monitor Only means turning off Switch Automatically in the development build.
+3. Turn off **Switch Automatically** to enter **Monitor Only**. Play a song at another rate. The readings can differ and the output should stay unchanged. Turn switching back on and check the result.
 4. Try Tab, Shift-Tab, Up and Down with macOS Keyboard Navigation both on and off. Use Space to open each menu and operate the switch. Check focus after closing a menu with Escape. Escape again should dismiss the popover.
 5. With VoiceOver, check the heading, both rates, one device picker with its current value and the switch state. Choose **Copy Diagnostics** and check its brief confirmation and announcement. Check that automatic track changes don’t interrupt speech.
 6. Choose **Settings…**, then close the window with ⌘W. Reopen the popover and press ⌘, to open the same window. Check that ⌘Q quits Kilohertz.
@@ -66,6 +66,28 @@ Run `swift test --filter WelcomeSessionTests` for offline checks. For a first la
 2. Let Music advance by itself. To shorten the run, seek near the end of each song and let the last few seconds play. Compare the playing song’s Lossless badge with the built-in speakers in Audio MIDI Setup after each change.
 3. A pass means the speakers reach the correct rate on every transition without **Check Current Track**. The log should show one verified switch per rate change. A pause and resume at the same rate should cause no extra write.
 4. Separately, skip twice in quick succession and pause during a switch. Resume and confirm the speakers follow the final track even if an earlier change was still in progress.
+
+## Profile Music detection
+
+Build a separate copy with timing enabled. Quit the running copy, open `dist/profile/Kilohertz.app` and start the log stream before playing a song.
+
+```sh
+make build MUSIC_TIMING=1 DIST=dist/profile
+log stream --level info --style compact --predicate 'subsystem == "io.github.saltedtan.kilohertz" AND category == "MusicTiming"'
+```
+
+Each timing message gives uptime in nanoseconds, a task identifier and a stage. Subtract the timestamps and divide by 1,000,000 for milliseconds. Follow one task identifier from `task` onward. Notification and label updates can run outside a task. For automatic transitions, use the first query after the Playing event with direct reading on and bit depth switching off.
+
+| Interval | What it measures |
+| --- | --- |
+| `receive` to `delivered` | Notification delivery to the main queue |
+| `queued` to `task` | Main actor scheduling |
+| `auth-begin` to `auth-done`, then `auth-main` | Automation permission check, then the return to the main actor |
+| `auth-published` to `query` | Scheduling the first probe, including any intervening menu bar updates |
+| `query` to `actor`, then `send-` to `recv-` | Reader queue, then each Music request for state, rate, position (`pPos`) or duration (`pDur`) |
+| `done` to `reply`, then `decision` | Return to the main actor, then selection of a rate |
+
+`view-SampleRateLabel` marks a menu bar label evaluation. The timing trace omits song and device identifiers. Normal builds omit the trace. Use a normal build for final playback benchmarks.
 
 ## Check sleep and wake recovery
 
@@ -105,7 +127,7 @@ The optional live tests use Music’s AppleScript interface and read the default
 
 **These tests play real songs.** The runner sets Music’s volume to zero unless Music is already muted. Kilohertz changes the system output rate, which can interrupt other apps. Music can update listening history and replace Playing Next. Save any custom queue first. The runner never creates or edits playlists.
 
-1. Open Music and one normal copy of Kilohertz. Quit LosslessSwitcher. Choose the Mac’s speakers as the system output and **System Default** in Kilohertz. Turn off **Monitor Only** and **Run Script After Switching**.
+1. Open Music and one normal copy of Kilohertz. Quit LosslessSwitcher. Choose the Mac’s speakers as the system output and **System Default** in Kilohertz. Turn on **Switch Automatically**. If a script is selected under **Settings → Run Script After Switching**, note its location so you can restore it later, then click **Clear**.
 2. Turn off shuffle, repeat-one, AutoMix and crossfade. Pause a library song whose rate matches the speakers. Leave Music and the audio output alone during the run.
 3. Use an existing playlist named `Kilohertz Test` starting with 44.1, 96 and 48 kHz songs in that order. To use another playlist, put its unique name and the rates of its first 2–100 songs in Hz in `.kilohertz-test.json` at the project root.
 
@@ -165,13 +187,13 @@ Choose the expected fallback for your **Prefer Same Rate Family** setting. Prefl
 
 ## Check DAC reconnection
 
-For a guided check, select the built-in speakers as the macOS default and the connected wired DAC **by name** in Kilohertz. Turn off Monitor Only and post-switch scripts. Run `make test-reconnect` and follow the prompts. You control Music and the cable. The runner only reads Music and Core Audio, so playback can be audible. No test playlist is needed.
+For a guided check, select the built-in speakers as the macOS default and the connected wired DAC **by name** in Kilohertz. Turn on **Switch Automatically** and clear any script under **Settings → Run Script After Switching**. Run `make test-reconnect` and follow the prompts. You control Music and the cable. The runner only reads Music and Core Audio, so playback can be audible. No test playlist is needed.
 
 Play a song until the DAC matches, unplug it when prompted, then play a different song at another rate the DAC supports. Reconnect the same DAC when prompted. Allow up to 60 seconds for each step. The runner checks that the DAC settles at the new rate for at least 0.8 seconds within 10 seconds of returning. It fails if the default output, speaker rate or Kilohertz selection changes. This check measures the observed rate and cannot distinguish a hardware reset to that rate from a Kilohertz switch.
 
 For a manual check without the runner, follow these steps.
 
-1. Click the device name below the rates (**Output Device** in Beta 4) and choose your DAC. Play a 48 kHz track and confirm the DAC reads 48 kHz in Audio MIDI Setup. Note the built-in speakers’ rate too.
+1. Under **Match sample rate on**, choose your DAC. Play a 48 kHz track and confirm the DAC reads 48 kHz in Audio MIDI Setup. Note the built-in speakers’ rate too.
 2. Disconnect the DAC and play a 44.1 kHz track. Kilohertz should show the new Music rate and a disconnected output. The speakers’ rate should stay unchanged.
 3. Reconnect the DAC while the track plays. If it supports 44.1 kHz, both Kilohertz and Audio MIDI Setup should show that rate without another skip or manual refresh.
 

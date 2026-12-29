@@ -9,13 +9,13 @@
   <strong>macOS 15+</strong> · Apple silicon and Intel
 </p>
 <p align="center">
-  <strong><a href="https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.4/Kilohertz-0.3.0-beta.4-macOS.zip">Download Kilohertz 0.3.0 Beta 4</a></strong> · <a href="https://github.com/SaltedTan/Kilohertz/releases/tag/v0.3.0-beta.4">Release notes</a>
+  <strong><a href="https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.5/Kilohertz-0.3.0-beta.5-macOS.zip">Download Kilohertz 0.3.0 Beta 5</a></strong> · <a href="https://github.com/SaltedTan/Kilohertz/releases/tag/v0.3.0-beta.5">Release notes</a>
 </p>
 
 <p align="center">
   <img src="docs/Kilohertz.png" width="744" alt="Two example popovers. On the left, Music and the speakers match at 96 kHz. On the right, Monitor Only leaves the speakers at 48 kHz while Music plays at 96 kHz.">
   <br>
-  <em>Development preview with simulated readings. Switch Automatically is on at left and off at right. Beta 4 uses the previous menu.</em>
+  <em>Simulated readings with Switch Automatically on at left and off at right.</em>
 </p>
 
 ## Why Kilohertz?
@@ -26,20 +26,21 @@ When your playlist goes from a 96 kHz track to a 44.1 kHz track, your Mac’s ou
 
 - **Switch automatically** when a new song starts or Music upgrades to lossless during playback.
 - **Resume matching after sleep** when Music starts playing again, even if your output takes a moment to reconnect.
-- **Avoid extra switches** when Music briefly reports 44.1 kHz while a high-resolution song loads or ends.
-- **Check the actual output rate** in the menu bar and compare it with the song’s rate.
-- **Choose which device Kilohertz adjusts** or follow your Mac’s default output. Choose where sound plays in macOS.
-- Use **Monitor Only** to watch both rates without changing your audio settings.
+- [**Avoid extra switches**](docs/Switching.md#how-kilohertz-follows-music) when Music briefly reports 44.1 kHz while a high-resolution song loads or ends.
+- **Compare Music and Output** in the menu bar popover. If the rates differ, Kilohertz explains why and suggests what to do next.
+- **Choose which device Kilohertz adjusts** or follow your Mac’s default output. Music and macOS still control where sound plays.
+- Turn off **Switch Automatically** to watch both rates in **Monitor Only** without changing the output or running scripts.
+- Turn on **Launch at Login** to have Kilohertz ready when you sign in.
 - Use **Copy Diagnostics** to see what happened during the last five switches. The report stays on your Mac until you share it.
 
 ## Installation
 
-[Download Kilohertz for macOS](https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.4/Kilohertz-0.3.0-beta.4-macOS.zip) (ZIP). The same download works on Apple silicon and Intel Macs. Settings carry over from earlier 0.3.0 betas.
+[Download Kilohertz for macOS](https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.5/Kilohertz-0.3.0-beta.5-macOS.zip) (ZIP). The same download includes Apple silicon and Intel builds. Settings carry over from earlier 0.3.0 betas.
 
 <details>
 <summary>Verify the download (optional)</summary>
 
-Download the [SHA-256 checksum](https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.4/Kilohertz-0.3.0-beta.4-macOS.zip.sha256). Before unzipping, open Terminal, type `shasum -a 256`, add a space, drag in the ZIP and press Return. Compare the first 64 characters with the checksum in the file. If they differ, discard the ZIP.
+Download the [SHA-256 checksum](https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.5/Kilohertz-0.3.0-beta.5-macOS.zip.sha256). Before unzipping, open Terminal, type `shasum -a 256`, add a space, drag in the ZIP and press Return. Compare the first 64 characters with the checksum in the file. If they differ, discard the ZIP.
 
 </details>
 
@@ -47,33 +48,33 @@ Download the [SHA-256 checksum](https://github.com/SaltedTan/Kilohertz/releases/
 2. Unzip the download and drag **Kilohertz** to **Applications**.
 3. Open **Kilohertz** from **Applications**.
 
-Apple hasn’t notarized this beta. If macOS can’t verify Kilohertz, dismiss the alert. If you trust the download, go to **System Settings → Privacy & Security**, click **Open Anyway** next to Kilohertz and confirm. [Apple’s guide](https://support.apple.com/en-us/102445) explains the warning.
+This beta is signed locally and Apple hasn’t notarized it. If macOS can’t verify Kilohertz, dismiss the alert. If you trust the download, go to **System Settings → Privacy & Security**, click **Open Anyway** next to Kilohertz and confirm. [Apple’s guide](https://support.apple.com/en-us/102445) explains the warning.
 
 If macOS reports malware or a damaged app, discard that copy.
 
 ## Getting started
 
-Kilohertz lives in the menu bar. It has no Dock icon or main window.
+Kilohertz lives in the menu bar and has no Dock icon. The welcome window shows you which rate or wave icon to look for. You’ll see it once, even if you’re upgrading from Beta 4.
 
-In the development build, a welcome window shows you which menu bar item to look for. Choose **Continue** or press Escape to skip it. Open the popover and choose **Settings…** (⌘,) to revisit the guide, change the menu bar display or turn on [**Launch at Login**](docs/Switching.md#settings-and-scripting).
+1. Choose **Continue** or press Escape to skip the guide. If macOS asks whether Kilohertz can control Music, click **Allow** so Kilohertz can read the song’s sample rate.
+2. For Apple Music streaming, turn on **Lossless Audio** in **Music → Settings → Playback**.
+3. Play a song and click Kilohertz in the menu bar. Compare **Music** (the song) with **Output** (your device). Look for **Sample rates match**.
 
-1. In **Music → Settings → Playback**, turn on **Lossless Audio** for Apple Music streaming.
-2. When macOS asks whether Kilohertz can control Music, click **Allow**. Kilohertz reads the song’s sample rate without changing your queue.
-3. Play a song. Click the rate in the menu bar to see **Music** (the song) and **Output** (your device). Look for **Sample rates match**.
+Choose **Settings…** (⌘,) in the popover to revisit the guide, change the menu bar display or turn on [**Launch at Login**](docs/Switching.md#settings-and-scripting).
 
 ## Frequently asked questions
 
 **Do I need an external DAC?**
 
-No. We’ve tested MacBook Pro speakers at 44.1, 48 and 96 kHz. If you use a DAC, select it in macOS and leave Kilohertz on **System Default**. In Beta 4, open **Output Device**. In the development preview, click **Match sample rate on**.
+No. We’ve tested MacBook Pro speakers at 44.1, 48 and 96 kHz. If you use a DAC, select it in macOS and leave **Match sample rate on** set to **System Default** in Kilohertz.
 
 **Why don’t the rates match?**
 
-Give Music a few seconds to finish buffering. [Kilohertz briefly rechecks a drop to 44.1 kHz](docs/Switching.md#how-kilohertz-follows-music) if a high-resolution song is loading or about to end. Quit other copies of Kilohertz or LosslessSwitcher. In Beta 4, turn off **Monitor Only**. In the [development popover](docs/Switching.md#reading-the-popover), turn on **Switch Automatically**. If the device can’t match the song, Kilohertz chooses a supported rate.
+Give Music a few seconds to finish buffering. Check that **Switch Automatically** is on and quit any other copy of Kilohertz or LosslessSwitcher. Choose **Match Now** if it appears. If the device can’t match the song, the [popover](docs/Switching.md#reading-the-popover) shows the supported rate Kilohertz chose.
 
-**What if I see “Rate unavailable”?**
+**What if Kilohertz can’t read Music’s rate?**
 
-Start playback and choose **Check Current Track**. If Kilohertz needs permission, enable Music under **System Settings → Privacy & Security → Automation → Kilohertz**, then check again.
+Start playback and choose **Check Current Track** or **Allow Music Access…**. If access was denied, open Kilohertz **Settings…** and choose **Open Automation Settings…**. Enable Music under Kilohertz, then return to **Last Access Check** and choose **Retry**. If Retry is disabled, play the next song.
 
 **What if Music stays paused after my Mac wakes?**
 

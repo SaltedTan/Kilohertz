@@ -9,7 +9,7 @@ body:
     id: versions
     attributes:
       label: Kilohertz version and build, macOS version and Mac chip
-      placeholder: "0.3.0 (15), macOS 15.5, Apple M2"
+      placeholder: "0.3.0 (16), macOS 15.5, Apple M2"
     validations:
       required: true
   - type: input
@@ -37,7 +37,7 @@ body:
     id: rates
     attributes:
       label: What did the Kilohertz menu show?
-      description: If available, choose Copy Diagnostics before refreshing, review the text and paste it here. Otherwise include the previous rate, Music, Output and the status line. Did Check Current Track help?
+      description: If available, choose Copy Diagnostics before refreshing, review the text and paste it here. Otherwise include the previous rate, Music, Output and the status message. Did Match Now or Check Current Track help?
       placeholder: "Started at 96 kHz. Music showed 44.1 kHz, Output stayed at 96 kHz."
     validations:
       required: true
@@ -45,6 +45,6 @@ body:
     id: reproduce
     attributes:
       label: Steps to reproduce and relevant settings
-      description: Include whether Monitor Only, direct Music access or bit-depth switching was enabled. After sleep, did Music resume by itself or did you press Play?
+      description: Include whether Switch Automatically, Read Current Track from Music and Switch Bit Depth were on or off. After sleep, did Music resume by itself or did you press Play?
     validations:
       required: true

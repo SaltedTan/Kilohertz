@@ -9,6 +9,7 @@ build:
 	xcodebuild -project $(PROJECT) -scheme Kilohertz -destination 'generic/platform=macOS' \
 		-configuration Release -derivedDataPath "$(CURDIR)/$(BUILD)" \
 		-onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
+		$(if $(filter 1,$(MUSIC_TIMING)),SWIFT_ACTIVE_COMPILATION_CONDITIONS=KILOHERTZ_TIMING) \
 		CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO build
 	ditto "$(APP)" "$(DIST)/Kilohertz.app"
 	codesign --verify --strict "$(DIST)/Kilohertz.app"
