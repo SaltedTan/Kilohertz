@@ -83,7 +83,8 @@ final class OutputDevices: ObservableObject {
             case .denied: return "Rate unavailable · Music access denied"
             case .needsConsent: return "Rate unavailable · Music consent required"
             case .allowed: return "Music hasn’t reported a rate"
-            case .notChecked, .unavailable: break
+            case .unavailable: return "Couldn’t check Music access"
+            case .notChecked: break
             }
         }
         if let status { return status.rawValue }

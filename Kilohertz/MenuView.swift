@@ -51,7 +51,7 @@ struct MenuView: View {
             .accessibilityLabel("Switch Automatically")
             .keyboardAction { output.switchAutomatically.toggle() }
             .disabled(output.locked || output.conflict)
-            .help("Turn off to monitor rates without changing the output or running scripts.")
+            .help(switchingHelp)
             recoveryAction(status)
             if output.failedScript == script {
                 RowButton(action: { chooseScript($script) }) {
@@ -94,6 +94,14 @@ struct MenuView: View {
         .onKeyPress(.upArrow) { NSApp.keyWindow?.selectPreviousKeyView(nil); return .handled }
         .onExitCommand { dismiss() }
         .onDisappear { checking = false }
+    }
+
+    private var switchingHelp: String {
+        if output.locked { return "Automatic switching is locked off in this read-only session." }
+        if output.conflict { return "Quit the other switcher to restore your setting." }
+        return output.monitorOnly
+            ? "Turn on to match the output to the song’s sample rate."
+            : "Turn off to monitor rates without changing the output or running scripts."
     }
 
     private var outputMenu: some View {
