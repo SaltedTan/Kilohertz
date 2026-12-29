@@ -133,6 +133,11 @@ final class MusicMonitor {
         check(.snapshot)
     }
 
+    func checkCurrentTrack() {
+        guard output.canCheckCurrentTrack else { return }
+        check(.snapshot)
+    }
+
     private func check(_ trigger: Trigger) {
         guard trigger == .wake || !output.isSleeping else { return }
         let start = ContinuousClock.now

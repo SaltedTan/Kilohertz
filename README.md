@@ -13,9 +13,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/Kilohertz.png" width="640" alt="Two example menus. On the left, Music and the speakers match at 96 kHz. On the right, Monitor Only leaves the speakers at 48 kHz while Music plays at 96 kHz.">
+  <img src="docs/Kilohertz.png" width="744" alt="Two example popovers. On the left, Music and the speakers match at 96 kHz. On the right, Monitor Only leaves the speakers at 48 kHz while Music plays at 96 kHz.">
   <br>
-  <em>Automatic switching and Monitor Only, shown with simulated readings.</em>
+  <em>Development preview with simulated readings. Switch Automatically is on at left and off at right. Beta 4 uses the previous menu.</em>
 </p>
 
 ## Why Kilohertz?
@@ -28,8 +28,8 @@ When your playlist goes from a 96 kHz track to a 44.1 kHz track, your Mac’s ou
 - **Resume matching after sleep** when Music starts playing again, even if your output takes a moment to reconnect.
 - **Avoid extra switches** when Music briefly reports 44.1 kHz while a high-resolution song loads or ends.
 - **Check the actual output rate** in the menu bar and compare it with the song’s rate.
-- **Choose a device** or follow your Mac’s default output.
-- Turn on **Monitor Only** to watch both rates without changing your audio settings.
+- **Choose which device Kilohertz adjusts** or follow your Mac’s default output. Choose where sound plays in macOS.
+- Use **Monitor Only** to watch both rates without changing your audio settings.
 - Use **Copy Diagnostics** to see what happened during the last five switches. The report stays on your Mac until you share it.
 
 ## Installation
@@ -63,15 +63,15 @@ Kilohertz lives in the menu bar. It has no Dock icon or main window.
 
 **Do I need an external DAC?**
 
-No. We’ve tested MacBook Pro speakers at 44.1, 48 and 96 kHz. If you use a DAC, select it in macOS and leave Kilohertz on **Output Device → System Default**.
+No. We’ve tested MacBook Pro speakers at 44.1, 48 and 96 kHz. If you use a DAC, select it in macOS and leave Kilohertz on **System Default**. In Beta 4, open **Output Device**. In the development preview, click **Match sample rate on**.
 
 **Why don’t the rates match?**
 
-Give Music a few seconds to finish buffering. [Kilohertz briefly rechecks a drop to 44.1 kHz](docs/Switching.md#how-kilohertz-follows-music) if a high-resolution song is loading or about to end. If the rates still differ, check that **Monitor Only** is off and quit other copies of Kilohertz or LosslessSwitcher. Your device may only support certain rates.
+Give Music a few seconds to finish buffering. [Kilohertz briefly rechecks a drop to 44.1 kHz](docs/Switching.md#how-kilohertz-follows-music) if a high-resolution song is loading or about to end. Quit other copies of Kilohertz or LosslessSwitcher. In Beta 4, turn off **Monitor Only**. In the [development popover](docs/Switching.md#reading-the-popover), turn on **Switch Automatically**. If the device can’t match the song, Kilohertz chooses a supported rate.
 
 **What if I see “Rate unavailable”?**
 
-Enable Music under **System Settings → Privacy & Security → Automation → Kilohertz**, then choose **Check Current Track**.
+Start playback and choose **Check Current Track**. If Kilohertz needs permission, enable Music under **System Settings → Privacy & Security → Automation → Kilohertz**, then check again.
 
 **What if Music stays paused after my Mac wakes?**
 

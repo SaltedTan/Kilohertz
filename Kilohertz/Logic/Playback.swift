@@ -13,10 +13,12 @@ struct AudioFormat: Equatable {
         rate == actual.rate && (bits == nil || bits == actual.bits)
     }
 
-    var rateLabel: String {
+    var kilohertz: String {
         let kHz = Double(rate) / 1000
-        return kHz.formatted(.number.precision(.fractionLength(0...3))) + " kHz"
+        return kHz.formatted(.number.precision(.fractionLength(0...3)))
     }
+
+    var rateLabel: String { kilohertz + " kHz" }
 
     var label: String {
         guard let bits else { return rateLabel }
@@ -329,8 +331,12 @@ enum OutputPlan: Equatable {
 
     static func choose(source: AudioFormat, output: AudioFormat, supported: [Int],
                        preferFamily: Bool, physicalFormats: [AudioFormat] = []) -> OutputPlan {
-        guard let target = target(for: source, supported: supported, preferFamily: preferFamily,
-                                  physicalFormats: physicalFormats) else { return .unsupported }
+        choose(target: target(for: source, supported: supported, preferFamily: preferFamily,
+                              physicalFormats: physicalFormats), output: output)
+    }
+
+    static func choose(target: AudioFormat?, output: AudioFormat) -> OutputPlan {
+        guard let target else { return .unsupported }
         if target.matches(output) { return .unchanged }
         return target.bits == nil ? .nominal(target.rate) : .physical(target)
     }

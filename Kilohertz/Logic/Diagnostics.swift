@@ -36,6 +36,7 @@ final class SwitchRecord {
     let detectionMS: Int?
     var requests: [Bool] = []
     var readback: AudioFormat?
+    var scriptFailed = false
     private let start = ContinuousClock.now
     private var outcome = "pending"
 
@@ -63,6 +64,7 @@ final class SwitchRecord {
         let writes = requests.map { $0 ? "accepted" : "refused" }.joined(separator: ", retry ")
         return "Music \(source.diagnosticLabel)\(detection) | output \(before.diagnosticLabel) → \(target.diagnosticLabel)"
             + " | \(writes) | readback \(readback?.diagnosticLabel ?? "unavailable") | \(outcome)"
+            + (scriptFailed ? " | script failed" : "")
     }
 }
 

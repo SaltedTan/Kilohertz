@@ -20,7 +20,8 @@ struct KilohertzApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuView(output: delegate.output) { delegate.monitor?.refresh() }
+            MenuView(output: delegate.output, checkTrack: { delegate.monitor?.checkCurrentTrack() },
+                     readingChanged: { delegate.monitor?.refresh() })
         } label: {
             if icon {
                 Image("MenuMark")
@@ -30,6 +31,7 @@ struct KilohertzApp: App {
                 SampleRateLabel(output: delegate.output)
             }
         }
+        .menuBarExtraStyle(.window)
     }
 
     // Read-only troubleshooting. No Automation requests or output changes.

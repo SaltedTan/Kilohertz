@@ -22,6 +22,23 @@ Sometimes a scheduled check detects the next song’s rate just before Music ann
 
 If the new song needs a different format, Kilohertz stops the old verification. Core Audio can still finish a change it already accepted. Kilohertz allows the hardware the remainder of that same second to settle, then checks the latest track against the actual output again. It leaves unrelated manual changes alone.
 
+## Reading the popover
+
+In the development build, **Music** shows the song’s sample rate and **Output** shows the last rate read from the device. A dash means the reading is unavailable. Turn on **Settings → Switch Bit Depth** to show known bit depths.
+
+**Match sample rate on** chooses the device Kilohertz adjusts. **System Default** follows changes to your Mac’s default output. Choose a device by name to keep adjusting it even when the default changes. The popover then lists the Mac’s default separately if it differs. To change where sound plays, use Sound settings or Music’s own output controls.
+
+Turn off **Switch Automatically** to enter **Monitor Only**. This uses the same preference as the Monitor Only switch in Beta 4. A second switcher temporarily disables automatic changes without overwriting your choice.
+
+- **Switching** shows the requested format. The output can briefly show the new rate while Kilohertz verifies it.
+- **Sample rates match** compares the two rates. The bit depths can differ. **Selected device matches** means the rates match on the chosen device while the Mac has a different default.
+- **Using 48 kHz**, for example, means the output can’t match the song and Kilohertz chose a supported alternative. No action is needed.
+- **Match Now** checks Music again before adjusting an output that changed independently. If a change failed, **Open Audio MIDI Setup** lets you inspect the device. If the device catches up later, the heading updates. The original attempt stays in diagnostics and no script runs for a late match.
+- **Allow Music Access…** asks macOS for permission. If access was denied, choose **Open Automation Settings…**, allow Music under Kilohertz and use **Check Current Track** to retry. If access is allowed and Music hasn’t reported a rate, try another song.
+- A script failure appears separately from the rate comparison. Choose another script or clear it in **Settings → Run Script After Switching**.
+
+**Check Current Track** (⌘R) waits until the current check or switch has finished before becoming available. It needs direct Music access. With direct reading off, play the next song or turn on **Settings → Read Current Track from Music**. If access failed and a playback report supplied a rate, the button stays disabled to preserve that reading.
+
 ## Sleep and wake
 
 Starting with Beta 4, Kilohertz cancels pending checks, retries and verification when the Mac goes to sleep. On wake it forgets the previous song’s rate and looks up the current system default or the device you selected. A disconnected DAC stays selected even if it returns with a different Core Audio device number. Kilohertz leaves the speakers alone while it waits for that DAC.

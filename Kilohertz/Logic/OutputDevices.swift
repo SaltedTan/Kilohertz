@@ -28,12 +28,12 @@ protocol OutputHardware {
     func write(_ format: AudioFormat, to device: OutputDevice) -> Bool
 }
 
-// Only fixed app messages are eligible for both the menu and copied reports.
+// Keep the diagnostic descriptions independent of the popover's display text.
 enum OutputStatus: String {
     case waitingForMusic = "Waiting for Music"
     case checkingMusic = "Checking Music…"
     case waitingForPlayback = "Waiting for playback"
-    case rateUnavailable = "Rate unavailable · Check Music Automation access"
+    case rateUnavailable = "Rate unavailable"
     case waitingForReport = "Waiting for the next playback report"
     case outputUnavailable = "Output unavailable"
     case waitingForDevice = "Waiting for selected output"
@@ -42,7 +42,6 @@ enum OutputStatus: String {
     case unsupported = "No supported output rate"
     case rejected = "Output refused the requested format"
     case unconfirmed = "Couldn’t confirm the output format"
-    case scriptFailed = "Couldn’t run the selected script"
 }
 
 @MainActor
@@ -62,17 +61,31 @@ final class OutputDevices: ObservableObject {
     var onVerified: ((AudioFormat) -> Void)?
 
     @Published private(set) var devices: [OutputDevice] = []
+    @Published private(set) var defaultOutput: OutputDevice?
     @Published private(set) var device: OutputDevice?
+    private(set) var selectedName: String?
     @Published private(set) var actual: AudioFormat?
     @Published private(set) var source: AudioFormat?
     @Published private(set) var status: OutputStatus? = .waitingForMusic
     @Published private(set) var conflict = false
-    var musicAccess: MusicAccess = .notChecked
+    @Published var musicAccess: MusicAccess = .notChecked
+    // The chosen format can be a fallback even when no write is needed.
+    @Published private(set) var plannedFormat: AudioFormat?
     private(set) var detectionMS: Int?
     private(set) var requested: AudioFormat?
     private(set) var recentSwitches: [SwitchRecord] = []
+    private var verifiedSwitch: SwitchRecord?
+    @Published private(set) var failedScript: String?
 
     var statusText: String? {
+        if status == .rateUnavailable, readMusicDirectly {
+            switch musicAccess {
+            case .denied: return "Rate unavailable · Music access denied"
+            case .needsConsent: return "Rate unavailable · Music consent required"
+            case .allowed: return "Music hasn’t reported a rate"
+            case .notChecked, .unavailable: break
+            }
+        }
         if let status { return status.rawValue }
         guard let actual, let source else { return nil }
         return actual.rate == source.rate ? "Sample rates match" : "Sample rates differ"
@@ -88,6 +101,7 @@ final class OutputDevices: ObservableObject {
 
     @Published var selectedUID: String? {
         didSet {
+            if oldValue != selectedUID { selectedName = nil }
             defaults.set(selectedUID, forKey: Preference.device)
             reloadDevices()
         }
@@ -118,6 +132,20 @@ final class OutputDevices: ObservableObject {
 
     var locked: Bool { readOnly }
     var isMonitoring: Bool { readOnly || monitorOnly || conflict }
+    var switchAutomatically: Bool {
+        get { !isMonitoring }
+        set {
+            guard !locked, !conflict else { return }
+            monitorOnly = !newValue
+        }
+    }
+
+    // Manual snapshots have no playback boundary for a report lookup. Never
+    // discard a report-only reading or interrupt a switch to start one.
+    var canCheckCurrentTrack: Bool {
+        readMusicDirectly && !isSleeping && status != .checkingMusic && verification == nil
+            && (source == nil || (musicAccess != .denied && musicAccess != .unavailable))
+    }
 
     init(hardware: any OutputHardware, defaults: UserDefaults, readOnly: Bool = false,
          hasConflict: @escaping () -> Bool = { false },
@@ -154,6 +182,7 @@ final class OutputDevices: ObservableObject {
         recovery = nil
         pendingWrite = nil
         device = nil
+        defaultOutput = nil
         updateSource(nil, status: sleeping ? .waitingForMusic : .checkingMusic)
         if !sleeping {
             checkForConflict()
@@ -171,18 +200,20 @@ final class OutputDevices: ObservableObject {
 
     private func scanDevices() {
         devices = hardware.outputs
+        let defaultID = hardware.defaultOutputID
+        defaultOutput = devices.first { $0.id == defaultID }
         let next: OutputDevice?
         if let selectedUID {
             next = devices.first { $0.uid == selectedUID }
+            if let next { selectedName = next.name }
         } else {
-            let defaultID = hardware.defaultOutputID
-            next = devices.first { $0.id == defaultID }
+            next = defaultOutput
         }
 
         // One connection can produce several list, default and liveness events.
         // Preserve an in-flight write and its verification on the same output.
         if let next, next == device, !waitingForOutput {
-            actual = hardware.read(next)
+            observeFormat()
             if actual != nil || verification != nil { return }
         }
         device = next
@@ -215,8 +246,18 @@ final class OutputDevices: ObservableObject {
         if waitingForOutput {
             scanDevices()
         } else {
-            actual = device.flatMap(hardware.read)
+            observeFormat()
             if actual == nil, verification == nil { reloadDevices() }
+        }
+    }
+
+    // A late match changes the live status only. The original request still
+    // failed verification and must never trigger a script retroactively.
+    private func observeFormat() {
+        actual = device.flatMap(hardware.read)
+        if status == .rejected || status == .unconfirmed, let device, isSelected(device),
+           let actual, plannedFormat?.matches(actual) == true {
+            status = nil
         }
     }
 
@@ -287,7 +328,10 @@ final class OutputDevices: ObservableObject {
     private func apply() {
         verification?.cancel()
         verification = nil
+        verifiedSwitch = nil
+        failedScript = nil
         requested = nil
+        plannedFormat = nil
         if pendingWrite?.device != device { pendingWrite = nil }
         actual = device.flatMap(hardware.read)
         waitingForOutput = true
@@ -343,10 +387,12 @@ final class OutputDevices: ObservableObject {
             recoverOutput()
             return
         }
-        let plan = OutputPlan.choose(
-            source: source, output: actual, supported: rates, preferFamily: preferFamily,
+        let target = OutputPlan.target(
+            for: source, supported: rates, preferFamily: preferFamily,
             physicalFormats: physicalFormats(for: source, on: device)
         )
+        let plan = OutputPlan.choose(target: target, output: actual)
+        plannedFormat = target
         outputLog.info("Source=\(source.rate) Hz, output=\(actual.rate) Hz, plan=\(String(describing: plan), privacy: .public)")
         guard plan != .unchanged else { return }
         status = .switching
@@ -396,6 +442,7 @@ final class OutputDevices: ObservableObject {
                 if self.actual == nil { self.reloadDevices() }
             case .verified(let value):
                 self.status = nil
+                self.verifiedSwitch = record
                 self.onVerified?(value)
                 // A DAC can expose additional rates while settling on a fallback.
                 if value.rate != self.source?.rate, self.hardware.supportedRates(for: device) != rates {
@@ -405,16 +452,21 @@ final class OutputDevices: ObservableObject {
         }
     }
 
-    func runUserScript(_ format: AudioFormat) {
-        guard let path = defaults.string(forKey: Preference.script), !path.isEmpty else { return }
+    @discardableResult
+    func runUserScript(_ format: AudioFormat) -> Task<Void, Never>? {
+        guard let record = verifiedSwitch,
+              let path = defaults.string(forKey: Preference.script), !path.isEmpty else { return nil }
         var arguments = [String(format.rate)]
         if let bits = format.bits { arguments.append(String(bits)) }
-        Task {
+        return Task {
             do {
                 let task = try NSUserUnixTask(url: URL(fileURLWithPath: path))
                 try await task.execute(withArguments: arguments)
             } catch {
-                status = .scriptFailed
+                record.scriptFailed = true
+                if verifiedSwitch === record, defaults.string(forKey: Preference.script) == path {
+                    failedScript = path
+                }
             }
         }
     }
