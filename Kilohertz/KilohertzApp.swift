@@ -21,7 +21,8 @@ struct KilohertzApp: App {
     var body: some Scene {
         MenuBarExtra {
             MenuView(output: delegate.output, checkTrack: { delegate.monitor?.checkCurrentTrack() },
-                     readingChanged: { delegate.monitor?.refresh() })
+                     readingChanged: { delegate.monitor?.refresh(userInitiated: true) },
+                     showWelcome: delegate.showWelcome)
         } label: {
             if icon {
                 Image("MenuMark")

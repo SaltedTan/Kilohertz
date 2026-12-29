@@ -1,4 +1,4 @@
-# Kilohertz icon
+# Kilohertz design
 
 Ribbon is one cycle of a sound wave folded into three overlapping pieces. Its silhouette connects the app icon to the monochrome menu bar mark.
 
@@ -19,6 +19,14 @@ Use the default, dark, clear and tinted previews to check the two turns of the w
 
 [MenuMark.svg](Kilohertz/Assets.xcassets/MenuMark.imageset/MenuMark.svg) is a single filled silhouette on a 20 × 18 point canvas. Its inner valleys are slightly wider for clarity at small sizes. Keep it a template image so macOS can adjust contrast over any wallpaper. The numeric sample rate remains the default.
 
-## Reference
+## Welcome window
+
+The first launch shows one optional window. Use the same live rate label or wave icon as the menu bar, with a pointer that leaves the reading visible. The ribbon colors connect the illustration to the app icon. The surrounding symbols are decorative. Keep them out of the accessibility tree and group each tip with its heading.
+
+Use system text styles, the Mac’s accent color and a native default button. Return continues, while Escape, ⌘W and the close button dismiss the window. Keep the window available from Settings. Let macOS ask for Music access after the introduction and keep playback controls in Music.
+
+## References
+
+Apple’s [Onboarding](https://developer.apple.com/design/human-interface-guidelines/onboarding) and [Privacy](https://developer.apple.com/design/human-interface-guidelines/privacy#Requesting-permission) guidelines informed the short introduction and permission timing. The onboarding reference was reviewed at a 1200 pixel desktop width on 29 December 2026. The native window was checked in light and dark appearances on macOS.
 
 [Apple Human Interface Guidelines · App icons](https://developer.apple.com/design/human-interface-guidelines/app-icons) was reviewed on 28 December 2026 at a 1200 pixel desktop width. The icon grid, layer examples and appearance variants informed the centered composition, full-bleed background and separate foreground shapes. The wave geometry and palette are original to Kilohertz.

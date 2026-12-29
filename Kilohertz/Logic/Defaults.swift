@@ -10,4 +10,5 @@ enum Preference {
     static let script = "ScriptPath"
     static let monitor = "MonitorOnly"
     static let automation = "ReadMusicDirectly"
+    static let welcome = "HasSeenWelcome"
 }

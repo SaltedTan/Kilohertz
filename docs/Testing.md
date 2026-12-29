@@ -40,9 +40,15 @@ Run `swift test --filter MenuStatusTests` for offline checks with simulated devi
 5. With VoiceOver, check the heading, both rates, one device picker with its current value and the switch state. Choose **Copy Diagnostics** and check its brief confirmation and announcement. Check that automatic track changes don’t interrupt speech.
 6. Check **Settings → About Kilohertz**, open **Choose Script…** and cancel the file picker. Check that ⌘Q quits Kilohertz.
 
-## Check the first Music permission prompt
+## Check the welcome window and Music access
 
-Use a Mac or account where Kilohertz has yet to request Music access. Open Music, then launch Kilohertz. Leave the Automation prompt open for at least five seconds. It should stay visible without repeating. Choose **Allow** and play a track. The menu should show the current rate without a manual refresh. On a separate first launch, choose **Don’t Allow** and verify that Kilohertz does not keep asking. Enable Music under **System Settings → Privacy & Security → Automation → Kilohertz**, then choose **Check Current Track** to retry.
+Run `swift test --filter WelcomeSessionTests` for offline checks. For a first launch, use a separate Mac account where Kilohertz hasn’t requested Music access. Quit any running copy before opening the preview.
+
+1. Run `make diagnose`, then `make monitor`. Neither should show the welcome window or request access. Quit the read-only session. Open Music with playback paused, then launch Kilohertz normally.
+2. Check that the welcome window shows the same output rate as the menu bar and that no Automation alert covers it. Press Return for **Continue**. Leave the system prompt open for at least five seconds. It should stay visible without repeating. Choose **Allow** and play a track. The menu should show the current rate without a manual refresh.
+3. Quit and reopen Kilohertz. The guide should stay closed. Choose **Settings → Welcome to Kilohertz…** twice. Check that there’s one window and that **Done** leaves playback and permission state alone. Try both appearances, the icon setting and Monitor Only. With VoiceOver, check the heading, both tips and the default button.
+4. On a separate first launch, use Escape, ⌘W or the red close button. Kilohertz should stay in the menu bar without immediately requesting access. Choose **Allow Music Access…** when available. Choose **Don’t Allow** and verify that Kilohertz does not keep asking. Enable Music under **System Settings → Privacy & Security → Automation → Kilohertz**, then choose **Check Current Track** to retry.
+5. With Music closed, **Continue** should leave it closed. On an upgrade from Beta 4, check that the guide appears once and keeps your selected output and switching preferences.
 
 ## Check automatic transitions
 

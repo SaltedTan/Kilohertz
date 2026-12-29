@@ -55,6 +55,8 @@ If macOS reports malware or a damaged app, discard that copy.
 
 Kilohertz lives in the menu bar. It has no Dock icon or main window.
 
+In the development build, a welcome window shows you which menu bar item to look for. Choose **Continue** or press Escape to skip it. You can reopen it from **Settings → Welcome to Kilohertz…**.
+
 1. In **Music → Settings → Playback**, turn on **Lossless Audio** for Apple Music streaming.
 2. When macOS asks whether Kilohertz can control Music, click **Allow**. Kilohertz reads the song’s sample rate without changing your queue.
 3. Play a song. Click the rate in the menu bar to see **Music** (the song) and **Output** (your device). Look for **Sample rates match**.
