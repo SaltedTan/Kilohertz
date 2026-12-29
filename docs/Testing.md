@@ -29,6 +29,17 @@ The app uses [SimplyCoreAudio](https://github.com/rnine/SimplyCoreAudio) and its
 
 The offline suite and the app build can run without Music. The first app build needs the two dependencies pinned in [Package.resolved](../Kilohertz.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved). GitHub Actions runs the offline suite, compiles the test script and checks the package. It never starts playback or uploads a release.
 
+## Check the menu bar popover
+
+Run `swift test --filter MenuStatusTests` for offline checks with simulated devices. For a visual check, quit any installed copy before opening the preview build. Try light and dark appearance, Increase Contrast and Reduce Transparency.
+
+1. Open the popover with Music paused. Start a song. Check the heading and both rates. Try ⌘R during a switch and after it settles. The first press should leave verification alone. With direct reading off, both the button and ⌘R should leave playback reports intact.
+2. Under **Match sample rate on**, select a device by name, then return to **System Default**. Check the selection mark and confirm the Mac’s sound output stays unchanged. Long names should leave the arrows visible.
+3. Turn off **Switch Automatically** and play a song at another rate. The readings can differ in **Monitor Only**. Turn switching back on and check the result. Throughout this guide, enabling Monitor Only means turning off Switch Automatically in the development build.
+4. Try Tab, Shift-Tab, Up and Down with macOS Keyboard Navigation both on and off. Use Space to open each menu and operate the switch. Check focus after closing a menu with Escape. Escape again should dismiss the popover.
+5. With VoiceOver, check the heading, both rates, one device picker with its current value and the switch state. Choose **Copy Diagnostics** and check its brief confirmation and announcement. Check that automatic track changes don’t interrupt speech.
+6. Check **Settings → About Kilohertz**, open **Choose Script…** and cancel the file picker. Check that ⌘Q quits Kilohertz.
+
 ## Check the first Music permission prompt
 
 Use a Mac or account where Kilohertz has yet to request Music access. Open Music, then launch Kilohertz. Leave the Automation prompt open for at least five seconds. It should stay visible without repeating. Choose **Allow** and play a track. The menu should show the current rate without a manual refresh. On a separate first launch, choose **Don’t Allow** and verify that Kilohertz does not keep asking. Enable Music under **System Settings → Privacy & Security → Automation → Kilohertz**, then choose **Check Current Track** to retry.
@@ -144,7 +155,7 @@ Play a song until the DAC matches, unplug it when prompted, then play a differen
 
 For a manual check without the runner, follow these steps.
 
-1. Choose your DAC by name under **Output Device**. Play a 48 kHz track and confirm the DAC reads 48 kHz in Audio MIDI Setup. Note the built-in speakers’ rate too.
+1. Click the device name below the rates (**Output Device** in Beta 4) and choose your DAC. Play a 48 kHz track and confirm the DAC reads 48 kHz in Audio MIDI Setup. Note the built-in speakers’ rate too.
 2. Disconnect the DAC and play a 44.1 kHz track. Kilohertz should show the new Music rate and a disconnected output. The speakers’ rate should stay unchanged.
 3. Reconnect the DAC while the track plays. If it supports 44.1 kHz, both Kilohertz and Audio MIDI Setup should show that rate without another skip or manual refresh.
 

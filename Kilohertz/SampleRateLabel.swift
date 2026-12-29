@@ -10,9 +10,10 @@ struct SampleRateLabel: View {
 
     var body: some View {
         if let format = output.actual {
-            Text(output.switchDepth ? format.label : format.rateLabel)
+            let label = output.switchDepth ? format.label : format.rateLabel
+            Text(label)
                 .monospacedDigit()
-                .accessibilityLabel("Kilohertz output, \(format.label)")
+                .accessibilityLabel("Kilohertz output, \(label)")
         } else {
             Image(systemName: "waveform.slash").accessibilityLabel("Kilohertz output unavailable")
         }
