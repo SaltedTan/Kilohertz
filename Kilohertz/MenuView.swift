@@ -8,10 +8,8 @@ import SwiftUI
 struct MenuView: View {
     @ObservedObject var output: OutputDevices
     let checkTrack: () -> Void
-    let readingChanged: () -> Void
-    let showWelcome: () -> Void
+    @Environment(\.openSettings) private var openSettings
     @Environment(\.dismiss) private var dismiss
-    @AppStorage(Preference.icon) private var icon = false
     @AppStorage(Preference.script) private var script = ""
     @State private var copied: Bool?
     @State private var checking = false
@@ -56,7 +54,7 @@ struct MenuView: View {
             .help("Turn off to monitor rates without changing the output or running scripts.")
             recoveryAction(status)
             if output.failedScript == script {
-                RowButton(action: chooseScript) {
+                RowButton(action: { chooseScript($script) }) {
                     MenuRow("Script Failed · Choose Script…", symbol: "exclamationmark.triangle")
                 }
             }
@@ -74,7 +72,14 @@ struct MenuView: View {
                 do { try await Task.sleep(for: .seconds(2)) } catch { return }
                 copied = nil
             }
-            settingsMenu
+            RowButton {
+                dismiss()
+                NSApp.activate()
+                openSettings()
+            } label: {
+                MenuRow("Settings…", symbol: "gearshape", shortcut: "⌘,")
+            }
+            .keyboardShortcut(",")
             RowButton { NSApp.terminate(nil) } label: {
                 MenuRow("Quit Kilohertz", symbol: "power", shortcut: "⌘Q")
             }
@@ -148,11 +153,11 @@ struct MenuView: View {
     private func recoveryAction(_ status: MenuStatus) -> some View {
         switch status.action {
         case .automationSettings:
-            RowButton { openSettings("com.apple.preference.security?Privacy_Automation") } label: {
+            RowButton(action: SystemSettings.automation.open) {
                 MenuRow("Open Automation Settings…", symbol: "arrow.up.forward.square")
             }
         case .soundSettings:
-            RowButton { openSettings("com.apple.Sound-Settings.extension") } label: {
+            RowButton(action: SystemSettings.sound.open) {
                 MenuRow("Open Sound Settings…", symbol: "arrow.up.forward.square")
             }
         case .audioMIDISetup:
@@ -165,58 +170,6 @@ struct MenuView: View {
             }
         case .match, .allowAccess, nil:
             EmptyView()
-        }
-    }
-
-    private var settingsMenu: some View {
-        RowMenu {
-            Toggle("Show Icon Instead of Rate", isOn: $icon)
-            Toggle("Read Current Track from Music", isOn: Binding(
-                get: { output.readMusicDirectly },
-                set: { output.readMusicDirectly = $0; readingChanged() }
-            ))
-            .disabled(output.locked)
-            Toggle("Prefer Same Rate Family", isOn: $output.preferFamily)
-            Toggle("Switch Bit Depth", isOn: $output.switchDepth)
-            Divider()
-            Menu("Run Script After Switching") {
-                Text(script.isEmpty ? "No script selected" : URL(fileURLWithPath: script).lastPathComponent)
-                Button("Choose Script…", action: chooseScript)
-                Button("Clear Selection") { script = "" }.disabled(script.isEmpty)
-            }
-            Divider()
-            if !output.locked {
-                Button("Welcome to Kilohertz…") {
-                    dismiss()
-                    showWelcome()
-                }
-            }
-            Menu("About Kilohertz") {
-                Text("Kilohertz \(currentVersion) (\(currentBuild))")
-                Text("Based on LosslessSwitcher by Vincent Neo")
-                Text("GNU General Public License v3")
-            }
-        } label: {
-            MenuRow("Settings", symbol: "slider.horizontal.3", submenu: true)
-                .accessibilityElement(children: .combine)
-        }
-        .accessibilityLabel("Settings")
-    }
-
-    private func chooseScript() {
-        let panel = NSOpenPanel()
-        panel.message = "Choose a script to run after a verified output change."
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        NSApp.activate()
-        panel.begin { response in
-            if response == .OK, let path = panel.url?.path { script = path }
-        }
-    }
-
-    private func openSettings(_ pane: String) {
-        if let url = URL(string: "x-apple.systempreferences:\(pane)") {
-            NSWorkspace.shared.open(url)
         }
     }
 
@@ -268,13 +221,11 @@ private struct MenuRow: View {
     let title: String
     let symbol: String
     let shortcut: String?
-    let submenu: Bool
 
-    init(_ title: String, symbol: String, shortcut: String? = nil, submenu: Bool = false) {
+    init(_ title: String, symbol: String, shortcut: String? = nil) {
         self.title = title
         self.symbol = symbol
         self.shortcut = shortcut
-        self.submenu = submenu
     }
 
     var body: some View {
@@ -284,12 +235,7 @@ private struct MenuRow: View {
                 .accessibilityHidden(true)
             Text(title).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 4)
-            if submenu {
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.menuDetail)
-                    .accessibilityHidden(true)
-            } else if let shortcut {
+            if let shortcut {
                 Text(shortcut).foregroundStyle(Color.menuDetail).accessibilityHidden(true)
             }
         }

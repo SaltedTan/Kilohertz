@@ -20,9 +20,7 @@ struct KilohertzApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuView(output: delegate.output, checkTrack: { delegate.monitor?.checkCurrentTrack() },
-                     readingChanged: { delegate.monitor?.refresh(userInitiated: true) },
-                     showWelcome: delegate.showWelcome)
+            MenuView(output: delegate.output, checkTrack: { delegate.monitor?.checkCurrentTrack() })
         } label: {
             if icon {
                 Image("MenuMark")
@@ -33,6 +31,14 @@ struct KilohertzApp: App {
             }
         }
         .menuBarExtraStyle(.window)
+
+        Settings {
+            SettingsView(output: delegate.output,
+                         readingChanged: { delegate.monitor?.refresh(userInitiated: true) },
+                         checkTrack: { delegate.monitor?.checkCurrentTrack() },
+                         showWelcome: delegate.showWelcome)
+        }
+        .restorationBehavior(.disabled)
     }
 
     // Read-only troubleshooting. No Automation requests or output changes.

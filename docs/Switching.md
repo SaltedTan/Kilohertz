@@ -86,7 +86,12 @@ Reports can arrive just before the track-change notification. Kilohertz limits t
 
 ## Settings and scripting
 
+In the development build, click the menu bar rate or wave icon and choose **Settings…** (⌘,). Changes take effect immediately. Use the popover for **Switch Automatically** and output selection.
+
+- **Launch at Login** opens Kilohertz in the menu bar when you sign in to your Mac. It’s opt-in. Kilohertz reads the current setting from macOS. If approval is needed, choose **Open Login Items…**, allow Kilohertz in System Settings and return to Kilohertz. Turning it off leaves the current session running.
+- **Menu Bar Display** shows either the output rate or the wave icon. Your choice carries over from **Show Icon Instead of Rate**.
 - **Read Current Track from Music** enables the direct query. With it off, detection waits for a new playback report and can miss local files or resumed tracks.
+- **Last Access Check** shows the result of the most recent Music permission check. Opening Settings doesn’t ask for access. After allowing Music in Automation, choose **Check Current Track** in the popover to check again.
 - **Prefer Same Rate Family** falls back to a lower supported multiple of 44.1 or 48 kHz when the exact rate is unavailable. Otherwise Kilohertz picks the nearest supported rate.
 - **Switch Bit Depth** is off by default. When the source depth is known, Kilohertz looks for a compatible PCM container at the chosen rate. A 24-bit track can use a 32-bit output container.
 - **Run Script After Switching** invokes a chosen executable only after the hardware confirms a change. Arguments are the observed rate in Hz and, if available, the output bit depth.
