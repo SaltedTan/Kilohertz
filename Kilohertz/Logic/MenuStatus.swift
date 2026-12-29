@@ -1,4 +1,21 @@
+import Combine
 import Foundation
+
+// The menu bar stays live with the popover closed. Redrawing its label for
+// unrelated playback changes delays the next Music query on the main actor.
+@MainActor
+final class MenuBarReading: ObservableObject {
+    @Published private(set) var format: AudioFormat?
+
+    init(output: OutputDevices) {
+        output.$actual.combineLatest(output.$switchDepth)
+            .map { actual, showDepth in
+                actual.map { showDepth ? $0 : AudioFormat(rate: $0.rate) }
+            }
+            .removeDuplicates()
+            .assign(to: &$format)
+    }
+}
 
 struct MenuStatus: Equatable {
     enum Kind {

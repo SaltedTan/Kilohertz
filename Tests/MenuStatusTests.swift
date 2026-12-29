@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Switching
 
@@ -9,6 +10,54 @@ final class MenuStatusTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
         return OutputDevices(hardware: hardware, defaults: defaults, hasConflict: { conflict }, recoveryDelays: [])
+    }
+
+    func testMenuBarIgnoresTrackChecksAndRepeatedOutputReadings() async {
+        let hardware = SimulatedHardware()
+        let output = makeOutput(hardware)
+        let reading = MenuBarReading(output: output)
+        var readings = [AudioFormat?]()
+        let subscription = reading.$format.sink { readings.append($0) }
+        defer { subscription.cancel() }
+
+        output.beginPlayingCheck()
+        output.musicAccess = .allowed
+        output.updateSource(.init(rate: 48_000), status: nil)
+        output.outputFormatChanged()
+        output.beginPlayingCheck()
+        output.musicAccess = .allowed
+        output.updateSource(.init(rate: 44_100), status: nil)
+        XCTAssertEqual(output.menuStatus.kind, .switching)
+        XCTAssertEqual(readings, [.init(rate: 48_000)])
+
+        await output.verification?.value
+        output.outputFormatChanged()
+        XCTAssertEqual(readings, [.init(rate: 48_000), .init(rate: 44_100)])
+        XCTAssertEqual(output.menuStatus.kind, .matched)
+    }
+
+    func testMenuBarTracksVisibleDepthAndUnavailableOutput() {
+        let hardware = SimulatedHardware()
+        hardware.formats[1] = .init(rate: 48_000, bits: 24)
+        let output = makeOutput(hardware)
+        let reading = MenuBarReading(output: output)
+        var readings = [AudioFormat?]()
+        let subscription = reading.$format.sink { readings.append($0) }
+        defer { subscription.cancel() }
+
+        hardware.formats[1] = .init(rate: 48_000, bits: 32)
+        output.outputFormatChanged()
+        output.switchDepth = true
+        hardware.formats[1] = .init(rate: 48_000, bits: 24)
+        output.outputFormatChanged()
+        output.switchDepth = false
+        output.setSleeping(true)
+        output.setSleeping(false)
+        XCTAssertEqual(readings, [
+            .init(rate: 48_000), .init(rate: 48_000, bits: 32), .init(rate: 48_000, bits: 24),
+            .init(rate: 48_000), nil, .init(rate: 48_000)
+        ])
+        XCTAssertTrue(hardware.writes.isEmpty)
     }
 
     func testNoWriteFallbackIsDifferentFromManualOutputChange() {

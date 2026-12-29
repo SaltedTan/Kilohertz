@@ -205,7 +205,7 @@ final class MusicMonitor {
                 let access = await reader.requestAccess(to: pid, prompt: prompt)
                 guard !Task.isCancelled, !music.isTerminated else { return .notChecked }
                 MusicTiming.mark("auth-main")
-                output.musicAccess = access
+                if output.musicAccess != access { output.musicAccess = access }
                 MusicTiming.mark("auth-published")
                 return access
             }

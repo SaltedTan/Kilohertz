@@ -6,12 +6,16 @@
 import SwiftUI
 
 struct SampleRateLabel: View {
-    @ObservedObject var output: OutputDevices
+    @StateObject private var reading: MenuBarReading
+
+    init(output: OutputDevices) {
+        _reading = StateObject(wrappedValue: MenuBarReading(output: output))
+    }
 
     var body: some View {
         let _ = MusicTiming.mark("view-SampleRateLabel")
-        if let format = output.actual {
-            let label = output.switchDepth ? format.label : format.rateLabel
+        if let format = reading.format {
+            let label = format.label
             Text(label)
                 .monospacedDigit()
                 .accessibilityLabel("Kilohertz output, \(label)")
