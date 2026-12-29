@@ -28,6 +28,7 @@ enum MusicReply: Equatable {
     case idle
     case playing(Int?)
     case provisional(Int) // A valid rate at position zero that may be a buffering placeholder.
+    case nearEnd(Int) // A downshift reported in the last three seconds of a high-resolution song.
     case unavailable
 
     var isProvisional: Bool {
@@ -37,7 +38,7 @@ enum MusicReply: Equatable {
 
     var hasRate: Bool {
         switch self {
-        case .playing(.some), .provisional: return true
+        case .playing(.some), .provisional, .nearEnd: return true
         case .playing(nil), .idle, .unavailable: return false
         }
     }
@@ -157,7 +158,8 @@ enum Playback {
         let rateChecks = since == nil ? [] : [150, 1_250]
         await withTaskGroup(of: Check.self) { group in
             defer { group.cancelAll() }
-            var remaining = (offsets + bufferingChecks + provisionalChecks + rateChecks).sorted().makeIterator()
+            var remaining = (offsets + bufferingChecks + provisionalChecks + rateChecks).sorted()[...]
+            var deferredAt: Date?
             var published: AudioFormat?
             var pendingReply: MusicReply?
             var finalReply: MusicReply?
@@ -168,16 +170,20 @@ enum Playback {
                 group.addTask { .report(await latestReport(boundary)) }
             }
 
+            func schedule(at offset: Int) {
+                group.addTask {
+                    do { try await wait(.milliseconds(offset)) } catch { return .cancelled }
+                    return .readMusic(offset)
+                }
+            }
+
             // Keep one timer and at most one log search in flight per transition.
             func scheduleNext(after reply: MusicReply) {
-                while let offset = remaining.next() {
+                while let offset = remaining.popFirst() {
                     if bufferingChecks.contains(offset), reply != .playing(nil), reply != .idle, !reply.isProvisional { continue }
                     if provisionalChecks.contains(offset), !reply.isProvisional { continue }
                     if rateChecks.contains(offset), !reply.hasRate { continue }
-                    group.addTask {
-                        do { try await wait(.milliseconds(offset)) } catch { return .cancelled }
-                        return .readMusic(offset)
-                    }
+                    schedule(at: offset)
                     return
                 }
             }
@@ -192,10 +198,22 @@ enum Playback {
                 case .readMusic(let offset):
                     let reading = canRead ? await currentTrack() : .unavailable
                     guard !Task.isCancelled, isCurrent() else { return }
-                    // A buffered stream can stay at position zero through the
-                    // 850 ms probe. Bound the wait with the existing 1.6 s probe.
-                    // Use only its fresh reading, never a saved rate from a skip.
-                    if case .provisional(let rate) = reading, since == nil || offset >= confirmationProbe {
+                    if case .nearEnd(let rate) = reading {
+                        // The next player event cancels this observation. If it
+                        // never arrives, take one fresh reading after the song
+                        // should have ended, even beyond the last regular probe.
+                        if since != nil, deferredAt == nil, let published, published.rate > 48_000 {
+                            deferredAt = Date()
+                            let elapsed = Int(start.duration(to: .now) / .milliseconds(1))
+                            let next = max(offset, elapsed) + 3_500
+                            remaining = remaining.drop(while: { $0 <= next })
+                            if pendingReply != nil { pendingReply = reading }
+                            schedule(at: next)
+                            continue
+                        }
+                        reply = .playing(rate)
+                    } else if case .provisional(let rate) = reading, since == nil || offset >= confirmationProbe {
+                        // Only accept a fresh rate at the buffering deadline.
                         reply = .playing(rate)
                     } else {
                         reply = reading
@@ -207,6 +225,7 @@ enum Playback {
                     // A definitive answer supersedes an older search, even if
                     // a later probe temporarily returns an unknown rate.
                     if pendingReply != nil, reply.hasRate || reply == .idle { pendingReply = reply }
+                    let isLastProbe = remaining.isEmpty
                     if since != nil || reply == .playing(nil) { scheduleNext(after: reply) }
                     if reply == .idle { continue }
                     if reply.isProvisional { continue }
@@ -214,7 +233,7 @@ enum Playback {
                         // Depth switching needs one combined rate and depth decision.
                         if pendingReply == nil {
                             startSearch(since: since, for: reply)
-                        } else if offset == offsets.last {
+                        } else if isLastProbe {
                             finalReply = reply
                         }
                         continue
@@ -239,7 +258,8 @@ enum Playback {
                     reply = pending
                     report = result
                 }
-                if let format = resolve(reply, report: report, since: since) {
+                // A failed recheck must not resurrect a pre-deferral log entry.
+                if let format = resolve(reply, report: report, since: deferredAt ?? since) {
                     // Direct replies omit bit depth. Confirming the same rate must
                     // not cancel verification of a switch started by a report.
                     let depthChanged = switchDepth && format.bits != nil && format.bits != published?.bits
@@ -260,7 +280,7 @@ enum Playback {
             since.map { item.date >= $0 } == true ? item.format : nil
         }
         switch reply {
-        case .idle, .provisional: return nil
+        case .idle, .provisional, .nearEnd: return nil
         case .playing(let rate?):
             return AudioFormat(rate: rate, bits: fresh?.rate == rate ? fresh?.bits : nil)
         case .playing(nil), .unavailable: return fresh

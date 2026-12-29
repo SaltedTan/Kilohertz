@@ -356,6 +356,116 @@ final class PlaybackTransitionTests: XCTestCase {
         XCTAssertEqual(events, [.format(.init(rate: 96_000, bits: 24))])
     }
 
+    func testEndOfSongWaitIsBoundedEvenAtTheLastProbe() async {
+        for start in [2_800, 24_000] {
+            let deadline = Duration.milliseconds(start + 3_500)
+            var elapsed = Duration.zero
+            var decisions = [Duration]()
+            await Playback.observe(
+                since: boundary, switchDepth: false,
+                currentTrack: {
+                    if elapsed < .milliseconds(start) { return .playing(96_000) }
+                    return .nearEnd(44_100)
+                },
+                latestReport: { _ in XCTFail("Unexpected fallback"); return nil },
+                waitUntil: { offset in
+                    XCTAssertGreaterThanOrEqual(offset, elapsed)
+                    if elapsed == .milliseconds(start) { XCTAssertEqual(offset, deadline) }
+                    elapsed = offset
+                },
+                publish: {
+                    XCTAssertEqual($0, .format(.init(rate: decisions.isEmpty ? 96_000 : 44_100)))
+                    decisions.append(elapsed)
+                }
+            )
+            XCTAssertEqual(decisions, [.zero, deadline])
+        }
+    }
+
+    func testEndOfSongWaitUsesOnlyFreshEvidence() async {
+        let old = PlaybackReport(date: boundary, message:
+            "fpfs_ReportAudioPlaybackThroughFigLog: [Rendition Lossless] [SampleRate 44100] [BitDepth 16]")
+        XCTAssertNil(Playback.resolve(.nearEnd(44_100), report: old, since: boundary))
+        for fresh in [MusicReply.playing(96_000), .playing(48_000), .unavailable, .idle] {
+            var elapsed = Duration.zero
+            var events = [Playback.Observation]()
+            await Playback.observe(
+                since: boundary, switchDepth: false,
+                currentTrack: {
+                    if elapsed < .milliseconds(2_800) { return .playing(96_000) }
+                    if elapsed == .milliseconds(2_800) { return .nearEnd(44_100) }
+                    return fresh
+                },
+                latestReport: { _ in old },
+                waitUntil: { elapsed = $0 }, publish: { events.append($0) }
+            )
+            var expected = [Playback.Observation.format(.init(rate: 96_000))]
+            if fresh == .playing(48_000) { expected.append(.format(.init(rate: 48_000))) }
+            if fresh == .idle { expected.append(.idle) }
+            XCTAssertEqual(events, expected)
+        }
+    }
+
+    func testEndOfSongWaitIsScopedToTheCurrentHighResolutionSong() async {
+        for first in [Int?.none, 48_000] {
+            var elapsed = Duration.zero
+            var decisions = [Duration]()
+            await Playback.observe(
+                since: boundary, switchDepth: false,
+                currentTrack: {
+                    if let first, elapsed == .zero { return .playing(first) }
+                    return .nearEnd(44_100)
+                },
+                latestReport: { _ in XCTFail("Unexpected fallback"); return nil },
+                waitUntil: { elapsed = $0 },
+                publish: { if $0 == .format(.init(rate: 44_100)) { decisions.append(elapsed) } }
+            )
+            XCTAssertEqual(decisions, [first == nil ? .zero : .milliseconds(150)])
+        }
+    }
+
+    func testEndOfSongWaitDiscardsOldDepthReport() async {
+        let firstDecision = AsyncStream<Void>.makeStream()
+        let recheck = AsyncStream<Void>.makeStream()
+        let timeout = Task {
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            XCTFail("The end-of-song check waited on a log search")
+            firstDecision.continuation.finish()
+            recheck.continuation.finish()
+        }
+        defer { timeout.cancel() }
+        var elapsed = Duration.zero
+        var events = [Playback.Observation]()
+        await Playback.observe(
+            since: boundary, switchDepth: true,
+            currentTrack: {
+                if elapsed == .zero { return .playing(96_000) }
+                if elapsed == .milliseconds(150) { return .playing(nil) }
+                return .nearEnd(44_100)
+            },
+            latestReport: { date in
+                if events.isEmpty {
+                    return PlaybackReport(date: date, message:
+                        "fpfs_ReportAudioPlaybackThroughFigLog: [Rendition Lossless] [SampleRate 96000] [BitDepth 24]")
+                }
+                // This search can finish while the end-of-song timer is pending.
+                for await _ in recheck.stream {}
+                return PlaybackReport(date: date.addingTimeInterval(0.15), message:
+                    "fpfs_ReportAudioPlaybackThroughFigLog: [Rendition Lossless] [SampleRate 44100] [BitDepth 16]")
+            },
+            waitUntil: { offset in
+                if offset == .milliseconds(150) { for await _ in firstDecision.stream {} }
+                elapsed = offset
+                if offset == .milliseconds(3_850) { recheck.continuation.finish() }
+            },
+            publish: {
+                events.append($0)
+                firstDecision.continuation.finish()
+            }
+        )
+        XCTAssertEqual(events, [.format(.init(rate: 96_000, bits: 24)), .format(.init(rate: 44_100))])
+    }
+
     func testNewEventInvalidatesInFlightRecheck() async {
         var events = [Playback.Observation]()
         var current = true

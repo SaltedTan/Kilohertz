@@ -22,6 +22,7 @@ enum MusicQuery {
     static func currentTrack(
         pid: pid_t,
         switchingFrom outputRate: Int? = nil,
+        confirmedRate: Int? = nil,
         send: (Descriptor, TimeInterval) throws -> Descriptor = { event, timeout in
             try event.sendEvent(options: [.waitForReply, .neverInteract], timeout: timeout)
         }
@@ -58,17 +59,29 @@ enum MusicQuery {
             return MusicReply(sampleRate: Int(value.int32Value))
         }
 
+        func seconds(_ key: String, of container: Descriptor = .null()) -> Double? {
+            guard let spec = property(key, of: container), let value = read(spec),
+                  (value.descriptorType == typeIEEE32BitFloatingPoint && value.data.count == MemoryLayout<Float>.size ||
+                   value.descriptorType == typeIEEE64BitFloatingPoint && value.data.count == MemoryLayout<Double>.size)
+            else { return nil }
+            let seconds = value.doubleValue
+            return seconds.isFinite && seconds >= 0 ? seconds : nil
+        }
+
         let first = readRate()
         // Music can report 44.1 kHz for a high-resolution stream before playback
         // starts. Only ask for the position on that potential downshift.
         guard let outputRate, outputRate > 48_000, first == .playing(44_100),
-              let position = property("pPos"), let seconds = read(position),
-              (seconds.descriptorType == typeIEEE32BitFloatingPoint && seconds.data.count == MemoryLayout<Float>.size ||
-               seconds.descriptorType == typeIEEE64BitFloatingPoint && seconds.data.count == MemoryLayout<Double>.size),
-              seconds.doubleValue.isFinite, seconds.doubleValue >= 0 else { return first }
-        if seconds.doubleValue == 0 { return .provisional(44_100) }
+              let position = seconds("pPos") else { return first }
+        if position == 0 { return .provisional(44_100) }
         // Playback may have started between the two reads. Confirm the rate
         // after observing progress, still within the original query deadline.
-        return readRate()
+        let afterProgress = readRate()
+        // A new player event clears the previous source. Only a recheck of an
+        // established high-resolution stream needs the track's duration.
+        guard afterProgress == first, let confirmedRate, confirmedRate > 48_000,
+              let duration = seconds("pDur", of: track), (0...3).contains(duration - position)
+        else { return afterProgress }
+        return .nearEnd(44_100)
     }
 }
