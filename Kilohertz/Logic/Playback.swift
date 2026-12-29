@@ -85,12 +85,12 @@ struct PlaybackReport {
 final class MusicApplicationLookup<Application: AnyObject> {
     var current: Application?
 
-    func resolve(playing: Bool, isRunning: (Application) -> Bool,
+    func resolve(retryIfMissing: Bool, isRunning: (Application) -> Bool,
                  find: () -> Application?, wait: (Duration) async throws -> Void) async -> Application? {
         guard !Task.isCancelled else { return nil }
         if let current, isRunning(current) { return current }
         current = nil
-        let delays = playing ? [0, 100, 300, 800, 1_600] : [0]
+        let delays = retryIfMissing ? [0, 100, 300, 800, 1_600] : [0]
         for delay in delays {
             if delay > 0 {
                 do { try await wait(.milliseconds(delay)) } catch { return nil }
@@ -116,6 +116,39 @@ enum Playback {
         case readMusic(Int)
         case report(PlaybackReport?)
         case cancelled
+    }
+
+    // Wake has no track boundary. Only a fresh, direct player reading can
+    // establish a source, even if bit depth or log fallback is enabled.
+    @MainActor
+    static func observeAfterWake(
+        checkAccess: () async -> MusicAccess,
+        currentTrack: () async -> MusicReply,
+        isCurrent: () -> Bool,
+        wait: (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        publish: (Observation) -> Void
+    ) async {
+        var access = MusicAccess.notChecked
+        var reply = MusicReply.unavailable
+        // Space attempts relative to the previous reply. A slow Apple Event
+        // should never cause a burst of overdue probes.
+        for delay in [150, 450, 1_000, 1_500, 2_500] {
+            do { try await wait(.milliseconds(delay)) } catch { return }
+            guard !Task.isCancelled, isCurrent() else { return }
+            if access != .allowed {
+                access = await checkAccess()
+                guard !Task.isCancelled, isCurrent() else { return }
+                if access == .unavailable { continue }
+                guard access == .allowed else { break }
+            }
+            reply = await currentTrack()
+            guard !Task.isCancelled, isCurrent() else { return }
+            if case .playing(let rate?) = reply {
+                publish(.format(AudioFormat(rate: rate)))
+                return
+            }
+        }
+        publish(reply == .idle ? .idle : .unavailable)
     }
 
     // Music can announce Playing while a stream is buffering and still return

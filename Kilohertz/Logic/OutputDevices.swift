@@ -52,6 +52,7 @@ final class OutputDevices: ObservableObject {
     private let readOnly: Bool
     private let hasConflict: () -> Bool
     private let recoveryDelays: [Duration]
+    private(set) var isSleeping = false
     private var waitingForOutput = false
     // Cancelling a Swift task cannot retract a request already accepted by Core Audio.
     private var pendingWrite: (device: OutputDevice, target: AudioFormat, deadline: ContinuousClock.Instant)?
@@ -145,7 +146,23 @@ final class OutputDevices: ObservableObject {
         }
     }
 
+    // Discard the old source before any route notification can apply it to
+    // a new device. A wake can also arrive without a preceding sleep event.
+    func setSleeping(_ sleeping: Bool) {
+        isSleeping = sleeping
+        recovery?.cancel()
+        recovery = nil
+        pendingWrite = nil
+        device = nil
+        updateSource(nil, status: sleeping ? .waitingForMusic : .checkingMusic)
+        if !sleeping {
+            checkForConflict()
+            reloadDevices()
+        }
+    }
+
     func reloadDevices() {
+        guard !isSleeping else { return }
         recovery?.cancel()
         recovery = nil
         scanDevices()
@@ -194,6 +211,7 @@ final class OutputDevices: ObservableObject {
     }
 
     func outputFormatChanged() {
+        guard !isSleeping else { return }
         if waitingForOutput {
             scanDevices()
         } else {
@@ -203,6 +221,7 @@ final class OutputDevices: ObservableObject {
     }
 
     func updateSource(_ format: AudioFormat?, status: OutputStatus?, detectionMS: Int? = nil) {
+        guard !isSleeping || format == nil else { return }
         source = format
         self.status = status
         self.detectionMS = detectionMS
@@ -225,6 +244,8 @@ final class OutputDevices: ObservableObject {
             if source != nil {
                 status = selectedUID == nil ? .outputUnavailable : .waitingForDevice
                 outputLog.info("Waiting for output device")
+                // Music can resume after the wake-time scan has already ended.
+                recoverOutput()
             }
             return
         }

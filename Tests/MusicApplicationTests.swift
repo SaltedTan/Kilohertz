@@ -12,10 +12,10 @@ final class MusicApplicationTests: XCTestCase {
         // The previous track's NSRunningApplication was still alive.
         let lookup = MusicApplicationLookup<App>()
         let music = App()
-        _ = await lookup.resolve(playing: false, isRunning: { $0.running }, find: { music },
+        _ = await lookup.resolve(retryIfMissing: false, isRunning: { $0.running }, find: { music },
                                  wait: { _ in XCTFail("Unexpected startup retry") })
         let result = await lookup.resolve(
-            playing: true, isRunning: { $0.running },
+            retryIfMissing: true, isRunning: { $0.running },
             find: { XCTFail("A known, running instance needs no new lookup"); return nil },
             wait: { _ in XCTFail("A queued song should be checked immediately") }
         )
@@ -30,7 +30,7 @@ final class MusicApplicationTests: XCTestCase {
         let new = App()
         var delays = [Duration]()
         let result = await lookup.resolve(
-            playing: true, isRunning: { $0.running },
+            retryIfMissing: true, isRunning: { $0.running },
             find: { delays.isEmpty ? old : (delays.count == 1 ? nil : new) },
             wait: { delays.append($0) }
         )
@@ -45,7 +45,7 @@ final class MusicApplicationTests: XCTestCase {
         var attempts = 0
         let task = Task { @MainActor in
             await lookup.resolve(
-                playing: true, isRunning: { $0.running },
+                retryIfMissing: true, isRunning: { $0.running },
                 find: { attempts += 1; return attempts == 1 ? nil : App() },
                 wait: { _ in
                     lookup.current = new
@@ -59,19 +59,19 @@ final class MusicApplicationTests: XCTestCase {
         XCTAssertTrue(lookup.current === new)
     }
 
-    func testMissingAppOnlyRetriesDuringPlaybackAndStops() async {
+    func testMissingAppRetriesForPlaybackAndWakeButNotStartup() async {
         let lookup = MusicApplicationLookup<App>()
-        for playing in [false, true] {
+        for retry in [false, true] {
             var attempts = 0
             var elapsed = Duration.zero
             let result = await lookup.resolve(
-                playing: playing, isRunning: { $0.running },
+                retryIfMissing: retry, isRunning: { $0.running },
                 find: { attempts += 1; return nil },
                 wait: { elapsed += $0 }
             )
             XCTAssertNil(result)
-            XCTAssertEqual(attempts, playing ? 5 : 1)
-            XCTAssertEqual(elapsed, playing ? .milliseconds(2_800) : .zero)
+            XCTAssertEqual(attempts, retry ? 5 : 1)
+            XCTAssertEqual(elapsed, retry ? .milliseconds(2_800) : .zero)
         }
     }
 }
