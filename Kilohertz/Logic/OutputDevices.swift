@@ -220,17 +220,68 @@ final class OutputDevices: ObservableObject {
         }
     }
 
+    private func isSelected(_ output: OutputDevice) -> Bool {
+        guard device == output else { return false }
+        if let selectedUID { return output.uid == selectedUID }
+        return hardware.defaultOutputID == output.id
+    }
+
+    private func physicalFormats(for source: AudioFormat, on device: OutputDevice) -> [AudioFormat] {
+        switchDepth && source.bits != nil ? hardware.physicalFormats(for: device) : []
+    }
+
+    // A pending write can also belong to a skipped song whose task was cancelled.
+    // Only the original verification still owns a requested format.
+    private var acceptedTarget: AudioFormat? {
+        guard let pendingWrite, verification != nil, requested == pendingWrite.target,
+              .now < pendingWrite.deadline, isSelected(pendingWrite.device),
+              !isMonitoring, !hasConflict() else { return nil }
+        return pendingWrite.target
+    }
+
+    func beginPlayingCheck() {
+        // A scheduled probe can detect the next rate just before Playing arrives.
+        // Clear the stale source but keep the accepted request and its record.
+        guard acceptedTarget != nil, let device else {
+            updateSource(nil, status: .checkingMusic)
+            return
+        }
+        source = nil
+        detectionMS = nil
+        status = .checkingMusic
+        actual = hardware.read(device)
+    }
+
     func updateSource(_ format: AudioFormat?, status: OutputStatus?, detectionMS: Int? = nil) {
         guard !isSleeping || format == nil else { return }
+        let awaitingSource = source == nil && verification != nil
         source = format
         self.status = status
         self.detectionMS = detectionMS
+        if awaitingSource, let format, let device, let target = acceptedTarget,
+           OutputPlan.target(for: format, supported: hardware.supportedRates(for: device),
+                             preferFamily: preferFamily,
+                             physicalFormats: physicalFormats(for: format, on: device)) == target {
+            self.status = .switching
+            return
+        }
         apply()
         if readOnly {
             let state = format?.label ?? status?.rawValue ?? "Unknown"
             let line = "Music   \(state)    Output   \(actual?.label ?? "—")    Monitor only\n"
             FileHandle.standardOutput.write(Data(line.utf8))
         }
+    }
+
+    private func canVerify(_ device: OutputDevice) async -> Bool {
+        // Never confirm or retry while we lack a fresh Music reading. New
+        // notifications share the original write's deadline.
+        while source == nil, let pendingWrite {
+            guard .now < pendingWrite.deadline else { return false }
+            let next = min(pendingWrite.deadline, .now + .milliseconds(50))
+            do { try await Task.sleep(until: next, clock: .continuous) } catch { return false }
+        }
+        return source != nil && !isMonitoring && isSelected(device)
     }
 
     private func apply() {
@@ -294,7 +345,7 @@ final class OutputDevices: ObservableObject {
         }
         let plan = OutputPlan.choose(
             source: source, output: actual, supported: rates, preferFamily: preferFamily,
-            physicalFormats: switchDepth && source.bits != nil ? hardware.physicalFormats(for: device) : []
+            physicalFormats: physicalFormats(for: source, on: device)
         )
         outputLog.info("Source=\(source.rate) Hz, output=\(actual.rate) Hz, plan=\(String(describing: plan), privacy: .public)")
         guard plan != .unchanged else { return }
@@ -304,9 +355,7 @@ final class OutputDevices: ObservableObject {
             // Keep this task's record separate from any newer switch that cancels it.
             var record: SwitchRecord?
             let result = await plan.execute(allowed: {
-                guard !self.isMonitoring, self.device == device else { return false }
-                if let uid = self.selectedUID { return device.uid == uid }
-                return self.hardware.defaultOutputID == device.id
+                await self.canVerify(device)
             }, write: { target in
                 self.checkForConflict()
                 guard !self.isMonitoring else { return false }
@@ -337,7 +386,8 @@ final class OutputDevices: ObservableObject {
             self.pendingWrite = nil
             switch result {
             case .skipped:
-                self.status = nil
+                self.requested = nil
+                if self.source != nil { self.status = nil }
                 self.reloadDevices()
             case .unsupported: self.status = .unsupported
             case .rejected: self.status = .rejected
@@ -348,7 +398,7 @@ final class OutputDevices: ObservableObject {
                 self.status = nil
                 self.onVerified?(value)
                 // A DAC can expose additional rates while settling on a fallback.
-                if value.rate != source.rate, self.hardware.supportedRates(for: device) != rates {
+                if value.rate != self.source?.rate, self.hardware.supportedRates(for: device) != rates {
                     self.apply()
                 }
             }

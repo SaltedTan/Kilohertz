@@ -16,13 +16,15 @@ If no notification arrives, Kilohertz asks Music again after 3.5 seconds, even i
 
 Missing or invalid timing information skips the corresponding check. **Check Current Track**, **Monitor Only** and changes between 44.1 and 48 kHz skip both timing checks.
 
-If Core Audio rejects a request or the new format does not take effect, Kilohertz waits 700 ms and reads the output again. It retries once if the same device still needs the change. Pausing, changing tracks, selecting another output or enabling Monitor Only cancels pending work.
+If Core Audio rejects a request or the new format does not take effect, Kilohertz waits 700 ms and reads the output again. It retries once if the same device still needs the change. Pausing, selecting another output or enabling Monitor Only cancels pending work.
 
-Core Audio can finish a change it already accepted after you skip a track. Kilohertz allows up to one second from that request for the hardware to settle, then checks the latest track against the actual output again. It leaves unrelated manual changes alone.
+Sometimes a scheduled check detects the next song’s rate just before Music announces the song. If Core Audio has already accepted the change, Kilohertz gives Music up to one second from that request to confirm the target. It postpones both verification and retries while it waits. If the fresh reading calls for the same output format on the same device, Kilohertz continues the original check. A matching hardware readback completes one entry in **Copy Diagnostics** and runs the optional post-switch script once.
+
+If the new song needs a different format, Kilohertz stops the old verification. Core Audio can still finish a change it already accepted. Kilohertz allows the hardware the remainder of that same second to settle, then checks the latest track against the actual output again. It leaves unrelated manual changes alone.
 
 ## Sleep and wake
 
-In the development build, Kilohertz cancels pending checks, retries and verification when the Mac goes to sleep. On wake it forgets the previous song’s rate and looks up the current system default or the device you selected. A disconnected DAC stays selected even if it returns with a different Core Audio device number. Kilohertz leaves the speakers alone while it waits for that DAC.
+Starting with Beta 4, Kilohertz cancels pending checks, retries and verification when the Mac goes to sleep. On wake it forgets the previous song’s rate and looks up the current system default or the device you selected. A disconnected DAC stays selected even if it returns with a different Core Audio device number. Kilohertz leaves the speakers alone while it waits for that DAC.
 
 Kilohertz looks for a running copy of Music for up to 2.8 seconds. It never launches Music or asks for new Automation permission on wake. If Music takes time to resume, Kilohertz makes up to five direct checks with 5.6 seconds of waiting in total. A pause, a new track, quitting Music or another sleep cancels the checks.
 

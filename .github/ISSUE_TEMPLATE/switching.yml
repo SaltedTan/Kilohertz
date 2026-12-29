@@ -9,7 +9,7 @@ body:
     id: versions
     attributes:
       label: Kilohertz version and build, macOS version and Mac chip
-      placeholder: "0.3.0 (14), macOS 15.5, Apple M2"
+      placeholder: "0.3.0 (15), macOS 15.5, Apple M2"
     validations:
       required: true
   - type: input
@@ -27,6 +27,7 @@ body:
         - A track ended naturally
         - I skipped or selected a song
         - I paused or resumed
+        - My Mac woke from sleep
         - The output changed or reconnected
         - Music or Kilohertz launched
         - Other
@@ -44,6 +45,6 @@ body:
     id: reproduce
     attributes:
       label: Steps to reproduce and relevant settings
-      description: Include whether Monitor Only, direct Music access or bit-depth switching was enabled.
+      description: Include whether Monitor Only, direct Music access or bit-depth switching was enabled. After sleep, did Music resume by itself or did you press Play?
     validations:
       required: true

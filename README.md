@@ -9,7 +9,7 @@
   <strong>macOS 15+</strong> · Apple silicon and Intel
 </p>
 <p align="center">
-  <strong><a href="https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.3/Kilohertz-0.3.0-beta.3-macOS.zip">Download Kilohertz 0.3.0 Beta 3</a></strong> · <a href="https://github.com/SaltedTan/Kilohertz/releases/tag/v0.3.0-beta.3">Release notes</a>
+  <strong><a href="https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.4/Kilohertz-0.3.0-beta.4-macOS.zip">Download Kilohertz 0.3.0 Beta 4</a></strong> · <a href="https://github.com/SaltedTan/Kilohertz/releases/tag/v0.3.0-beta.4">Release notes</a>
 </p>
 
 <p align="center">
@@ -25,6 +25,7 @@ When your playlist goes from a 96 kHz track to a 44.1 kHz track, your Mac’s ou
 ## Features
 
 - **Switch automatically** when a new song starts or Music upgrades to lossless during playback.
+- **Resume matching after sleep** when Music starts playing again, even if your output takes a moment to reconnect.
 - **Avoid extra switches** when Music briefly reports 44.1 kHz while a high-resolution song loads or ends.
 - **Check the actual output rate** in the menu bar and compare it with the song’s rate.
 - **Choose a device** or follow your Mac’s default output.
@@ -33,12 +34,12 @@ When your playlist goes from a 96 kHz track to a 44.1 kHz track, your Mac’s ou
 
 ## Installation
 
-[Download Kilohertz for macOS](https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.3/Kilohertz-0.3.0-beta.3-macOS.zip) (ZIP). The same download works on Apple silicon and Intel Macs. If you’re upgrading from Beta 1 or Beta 2, your settings carry over.
+[Download Kilohertz for macOS](https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.4/Kilohertz-0.3.0-beta.4-macOS.zip) (ZIP). The same download works on Apple silicon and Intel Macs. Settings carry over from earlier 0.3.0 betas.
 
 <details>
 <summary>Verify the download (optional)</summary>
 
-Download the [SHA-256 checksum](https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.3/Kilohertz-0.3.0-beta.3-macOS.zip.sha256). Before unzipping, open Terminal, type `shasum -a 256`, add a space, drag in the ZIP and press Return. Compare the first 64 characters with the checksum in the file. If they differ, discard the ZIP.
+Download the [SHA-256 checksum](https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.4/Kilohertz-0.3.0-beta.4-macOS.zip.sha256). Before unzipping, open Terminal, type `shasum -a 256`, add a space, drag in the ZIP and press Return. Compare the first 64 characters with the checksum in the file. If they differ, discard the ZIP.
 
 </details>
 
@@ -71,6 +72,10 @@ Give Music a few seconds to finish buffering. [Kilohertz briefly rechecks a drop
 **What if I see “Rate unavailable”?**
 
 Enable Music under **System Settings → Privacy & Security → Automation → Kilohertz**, then choose **Check Current Track**.
+
+**What if Music stays paused after my Mac wakes?**
+
+Press **Play** in Music and Kilohertz will [check the song and output again](docs/Switching.md#sleep-and-wake). Kilohertz never starts playback for you.
 
 **Why did the audio briefly cut out?**
 

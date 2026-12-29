@@ -44,7 +44,7 @@ Use a Mac or account where Kilohertz has yet to request Music access. Open Music
 
 Run `swift test --filter Wake` to exercise the app and runner offline. These tests simulate power notifications, Music and Core Audio. The Mac stays awake.
 
-For a real cycle, use a build with wake recovery. Beta 3 predates this change. To keep your installed copy, run `make build DIST=dist/preview`, quit the installed app, then open `dist/preview/Kilohertz.app`. Quit LosslessSwitcher. Choose the built-in speakers in macOS and **System Default** in Kilohertz. Enable **Read Current Track from Music** and disable post-switch scripts.
+For a real cycle, use 0.3.0 Beta 4 or later. To keep your installed copy while testing a local build, run `make build DIST=dist/preview`, quit the installed app, then open `dist/preview/Kilohertz.app`. Quit LosslessSwitcher. Choose the built-in speakers in macOS and **System Default** in Kilohertz. Enable **Read Current Track from Music** and disable post-switch scripts.
 
 Set up one row below and run `make test-wake`. The runner chooses the check from your current settings and playback state. It never puts the Mac to sleep, changes playback or writes to the output. Playback may be audible. When Music is open, Terminal may ask for permission to read it.
 
