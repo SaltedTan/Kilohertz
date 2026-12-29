@@ -53,11 +53,16 @@ Set up one row below and run `make test-wake`. The runner chooses the check from
 | Play a song at a supported rate such as 96 kHz with Monitor Only off. | Playback advances on the same song and the output matches its rate. |
 | Pause a song with Monitor Only off. | The same song stays paused and the output rate stays unchanged. |
 | Quit Music with Monitor Only off. | Music stays closed. The runner skips all Music queries and checks that the output rate stays unchanged. |
-| Enable Monitor Only and play a song, ideally at a different rate from the output. | The song resumes and the output keeps its original rate. |
+| Enable Monitor Only and play a song, ideally at a different rate from the output. | Playback advances on the same song and the output keeps its original rate. |
 
-Check the printed starting state, then choose **Apple menu → Sleep** within two minutes. Wake the Mac and leave playback, settings and the output alone for 12 seconds. A screen lock or display sleep alone cannot pass. Repeat the command for each row. Quit the preview before reopening your usual copy.
+1. Check the printed starting state, then choose **Apple menu → Sleep** within two minutes. A screen lock or display sleep alone cannot pass.
+2. Wake the Mac and leave playback, settings and the output alone for 12 seconds. Watch Terminal for the result or a prompt.
+3. **Only if prompted**, press **Play** once in Music on the same song within 60 seconds. The runner detects playback and checks Music and the output for another 12 seconds. You don’t need to press Return. Runs that start paused or closed skip this step.
+4. Repeat the command for each row. Quit the preview before reopening your usual copy.
 
-The runner prints the observed rates and the timing of output readings after wake. It allows the same device to take time to return and requires the expected readings to settle for at least 0.8 seconds. A brief observed rate change fails a check that requires an unchanged output. If playback never advances, the playing check is inconclusive and exits unsuccessfully. An unchanged output that already matched demonstrates that it stayed steady. The runner cannot detect a same-rate write or identify which process changed a rate. Use **Copy Diagnostics** to check Kilohertz’s recent requests.
+For both playing checks, `automatic resume` means playback advanced during the initial check. If the same song stayed paused, the runner offers the manual step. A `manual resume` pass covers playback after the prompt and leaves automatic recovery unverified. The runner can’t tell what started playback. If it sees no playback within 60 seconds of the prompt or the song never advances, it reports an inconclusive result and exits unsuccessfully.
+
+The runner prints the observed rates and the timing of output readings after wake. It allows the same device to take time to return and requires the expected readings to settle for at least 0.8 seconds. A brief observed rate change fails a check that requires an unchanged output, including while waiting for Play. An unchanged output that already matched demonstrates that it stayed steady. The runner cannot detect a same-rate write or identify which process changed a rate. Use **Copy Diagnostics** to check Kilohertz’s recent requests.
 
 For a wired DAC, choose it as the system output and use `KILOHERTZ_OUTPUT=dac make test-wake`. Select **System Default** or that same DAC in Kilohertz and use a rate the DAC supports directly. Keep it connected throughout the test.
 

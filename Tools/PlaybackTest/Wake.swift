@@ -98,7 +98,7 @@ extension OutputRoute {
 private final class WakeEvents {
     var slept = false
     var wokeAt: Double?
-    var playing = false
+    var playingAt: Double?
     var failure: Failure?
 
     func observe(io: any WakeIO, workspace: NotificationCenter, player: NotificationCenter,
@@ -122,7 +122,9 @@ private final class WakeEvents {
         }
         let playing = player.addObserver(forName: .init("com.apple.Music.playerInfo"), object: nil, queue: .main) { note in
             guard note.userInfo?["Player State"] as? String == "Playing" else { return }
-            MainActor.assumeIsolated { self.playing = true }
+            MainActor.assumeIsolated {
+                if self.playingAt == nil { self.playingAt = io.now }
+            }
         }
         defer {
             for token in [sleep, wake, launch] { workspace.removeObserver(token) }
@@ -133,7 +135,8 @@ private final class WakeEvents {
 }
 
 struct InconclusiveWake: Error, CustomStringConvertible {
-    let description = "Inconclusive. Playback did not advance. Retry when Music can resume automatically."
+    let description: String
+    init(_ reason: String) { description = "Inconclusive. \(reason)" }
 }
 
 private enum WakeScenario: String {
@@ -161,6 +164,7 @@ private enum WakeScenario: String {
 
 private struct WakePlayback {
     var last: Player?
+    var sawPlaying = false
     var matchedSince: Double?
     var advanced = false
 
@@ -169,8 +173,9 @@ private struct WakePlayback {
         if let player, player.track != "-", !player.track.isEmpty, player.track != original.track {
             throw Failure("The song changed. Retry with more time remaining on the same track.")
         }
-        if original.state == "paused" && player?.state == "playing" {
-            throw Failure("Paused Music started playback.")
+        if player?.state == "playing" {
+            if original.state == "paused" { throw Failure("Paused Music started playback.") }
+            sawPlaying = true
         }
         guard let player, player.state == original.state, player.track == original.track,
               player.state == "paused" || player.rate == original.rate else {
@@ -191,7 +196,7 @@ private struct WakeWindowEnded: Error {}
 @MainActor
 func checkWake(io: any WakeIO, workspace: NotificationCenter = NSWorkspace.shared.notificationCenter,
                playerEvents: NotificationCenter = DistributedNotificationCenter.default(),
-               log: (String) -> Void = { print($0) }) throws {
+               log: (String) -> Void = { FileHandle.standardOutput.write(Data("\($0)\n".utf8)) }) throws {
     try io.validate()
     let original = io.musicOpen ? try io.player(pump: io.pump) : nil
     let scenario = try WakeScenario(original: original, musicOpen: io.musicOpen, monitorOnly: io.monitorOnly)
@@ -214,7 +219,7 @@ func checkWake(io: any WakeIO, workspace: NotificationCenter = NSWorkspace.share
 
     func sample() throws {
         if let failure = events.failure { throw failure }
-        if !scenario.requiresPlayback && events.playing {
+        if !scenario.requiresPlayback && events.playingAt != nil {
             throw Failure("Music started playing during the \(scenario.rawValue) check.")
         }
         if events.slept && events.wokeAt == nil { return }
@@ -240,10 +245,46 @@ func checkWake(io: any WakeIO, workspace: NotificationCenter = NSWorkspace.share
         try sample()
     }
 
+    func observe(from start: Double, until deadline: Double, waitingForPlay: Bool = false) throws {
+        func finished() -> Bool {
+            io.now >= deadline || (waitingForPlay && events.playingAt != nil)
+        }
+
+        var nextCheck = start + 0.15
+        while !finished() {
+            guard io.now >= nextCheck else {
+                try pump()
+                continue
+            }
+            try io.validate()
+            if let original {
+                // Stop an in-flight Apple Event at the cutoff or as soon
+                // as Play starts a new measurement window.
+                do {
+                    let current = try io.player {
+                        try pump()
+                        if finished() { throw WakeWindowEnded() }
+                    }
+                    try playback.observe(current, original: original, at: io.now)
+                    if waitingForPlay && current?.state == "playing" {
+                        // Music can resume without a distributed notification.
+                        events.playingAt = io.now
+                        break
+                    }
+                } catch is WakeWindowEnded {
+                    break
+                }
+            }
+            nextCheck = io.now + 0.4
+        }
+        try io.validate()
+        try sample()
+    }
+
     try events.observe(io: io, workspace: workspace, player: playerEvents) {
         let before = original.map { "\($0.state) \($0.rate) Hz" } ?? "closed"
         log("Before sleep  Music \(before)  output \(initial) Hz  check \(scenario.rawValue)")
-        log("Choose Apple menu → Sleep within two minutes, then wake the Mac. Leave playback and settings alone.")
+        log("Choose Apple menu → Sleep within two minutes, then wake the Mac. Leave playback and settings alone unless prompted.")
         var nextCheck = start
         while events.wokeAt == nil && io.now - start < 120 {
             if !events.slept, io.now >= nextCheck {
@@ -254,36 +295,35 @@ func checkWake(io: any WakeIO, workspace: NotificationCenter = NSWorkspace.share
         }
         guard let wake = events.wokeAt else { throw Failure("No complete Mac sleep and wake cycle observed.") }
         log("Checking Music and the output for 12 seconds after wake.")
-        let deadline = wake + 12
-        nextCheck = wake + 0.15
-        while io.now < deadline {
-            if io.now >= nextCheck {
-                try io.validate()
-                if let original {
-                    // A final Apple Event can still be waiting at the cutoff.
-                    // Stop that query and score only the completed readings.
-                    do {
-                        let current = try io.player {
-                            try pump()
-                            if io.now >= deadline { throw WakeWindowEnded() }
-                        }
-                        try playback.observe(current, original: original, at: io.now)
-                    } catch is WakeWindowEnded {
-                        break
-                    }
-                }
-                nextCheck = io.now + 0.4
-            }
-            try pump()
-        }
-        try io.validate()
-        try sample()
+        var deadline = wake + 12
+        var resume = scenario.requiresPlayback ? "  automatic resume" : ""
+        try observe(from: wake, until: deadline)
         if let original {
+            if scenario.requiresPlayback, !playback.sawPlaying,
+               playback.last?.state == "paused", playback.last?.track == original.track {
+                events.playingAt = nil
+                log("Automatic resume unconfirmed. Press Play in Music on the same song within 60 seconds if still paused.")
+                let prompt = io.now
+                let cutoff = prompt + 60
+                try observe(from: prompt, until: cutoff, waitingForPlay: true)
+                guard let play = events.playingAt, play < cutoff else {
+                    throw InconclusiveWake("No playback detected within 60 seconds of the prompt.")
+                }
+
+                // Keep the entire output trace, but score playback and stability
+                // only from the first sign of playback after the prompt.
+                playback = WakePlayback()
+                stableSince = nil
+                resume = "  manual resume"
+                deadline = play + 12
+                log("Checking Music and the output for 12 seconds after Play.")
+                try observe(from: play, until: deadline)
+            }
             let after = playback.last.map { "\($0.state) \($0.rate) Hz" } ?? "unavailable"
             log("After wake  Music \(after)")
             if scenario.requiresPlayback, !playback.advanced,
                playback.last?.state == "paused" || playback.matchedSince != nil {
-                throw InconclusiveWake()
+                throw InconclusiveWake("Music did not sustain playback on the same song.")
             }
             guard let playerSince = playback.matchedSince, deadline - playerSince >= 0.8 else {
                 throw Failure("Music did not settle on the same \(original.state) track after wake.")
@@ -298,6 +338,6 @@ func checkWake(io: any WakeIO, workspace: NotificationCenter = NSWorkspace.share
         case 1: result = "one observed rate change"
         default: result = "\(trace.changes.count) observed rate changes"
         }
-        log("PASS \(scenario.rawValue)  output \(expected) Hz  \(result)")
+        log("PASS \(scenario.rawValue)\(resume)  output \(expected) Hz  \(result)")
     }
 }
