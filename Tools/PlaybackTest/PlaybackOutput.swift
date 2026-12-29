@@ -8,6 +8,10 @@ protocol PlaybackApplication {
 
 extension NSRunningApplication: PlaybackApplication {}
 
+struct SwitcherNotListed: Error, CustomStringConvertible {
+    let description = "macOS could not find the original Kilohertz app. Retry with one copy running."
+}
+
 extension PlaybackApplication {
     // Launch Services lists a process while Gatekeeper is still holding it.
     func requireReady(_ name: String) throws {
@@ -103,15 +107,28 @@ struct PlaybackOutput {
         return device
     }
 
-    static func runningSwitcher() throws -> (NSRunningApplication, UserDefaults) {
+    static func selectSwitcher<App: PlaybackApplication & Equatable>(_ apps: [App], expected: App?) throws -> App {
+        guard let app = apps.first else {
+            guard let expected else { throw Failure("Start Kilohertz first.") }
+            try expected.requireReady("Kilohertz")
+            throw SwitcherNotListed()
+        }
+        guard apps.count == 1 else { throw Failure("Quit extra copies of Kilohertz and retry.") }
+        if let expected, expected != app {
+            throw Failure("Kilohertz restarted during the check.")
+        }
+        try app.requireReady("Kilohertz")
+        return app
+    }
+
+    static func runningSwitcher(expected: NSRunningApplication? = nil) throws -> (NSRunningApplication, UserDefaults) {
         let apps = ["io.github.saltedtan.kilohertz", "local.kilohertz.player"].flatMap {
             NSRunningApplication.runningApplications(withBundleIdentifier: $0)
         }
-        guard apps.count == 1, let app = apps.first, let bundle = app.bundleIdentifier,
-              let prefs = UserDefaults(suiteName: bundle) else {
-            throw Failure("Start exactly one copy of Kilohertz first.")
+        let app = try selectSwitcher(apps, expected: expected)
+        guard let bundle = app.bundleIdentifier, let prefs = UserDefaults(suiteName: bundle) else {
+            throw Failure("Could not read Kilohertz settings.")
         }
-        try app.requireReady("Kilohertz")
         guard (prefs.string(forKey: "ScriptPath") ?? "").isEmpty,
               NSRunningApplication.runningApplications(withBundleIdentifier: "com.vincent-neo.LosslessSwitcher").isEmpty else {
             throw Failure("Disable post-switch scripts and quit LosslessSwitcher.")
