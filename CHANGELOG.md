@@ -3,6 +3,7 @@
 ## [0.3.0 Beta 5](https://github.com/SaltedTan/Kilohertz/releases/tag/v0.3.0-beta.5) · Build 16 · 29 December 2026
 
 - The [menu bar popover](docs/Switching.md#reading-the-popover) shows **Music** and **Output** together, explains rate differences and offers **Match Now** when a manual check can help.
+- Kilohertz starts checking the next track sooner by skipping menu bar redraws when the displayed rate and bit depth stay the same.
 - **Match sample rate on** shows which device Kilohertz adjusts and flags a different macOS default. Turn off **Switch Automatically** for Monitor Only. Your previous choice carries over.
 - A one-time welcome guide introduces the menu bar item and Music access. You can reopen it from **Settings…** (⌘,).
 - The new [Settings window](docs/Switching.md#settings-and-scripting) adds optional **Launch at Login** and a **Retry** button for denied or unavailable Music access. It also groups display, audio and script preferences.
