@@ -9,7 +9,7 @@
   <strong>macOS 15+</strong> · Apple silicon and Intel
 </p>
 <p align="center">
-  <strong><a href="https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.1/Kilohertz-0.3.0-beta.1-macOS.zip">Download Kilohertz 0.3.0 Beta 1</a></strong> · <a href="https://github.com/SaltedTan/Kilohertz/releases/tag/v0.3.0-beta.1">Release notes</a>
+  <strong><a href="https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.2/Kilohertz-0.3.0-beta.2-macOS.zip">Download Kilohertz 0.3.0 Beta 2</a></strong> · <a href="https://github.com/SaltedTan/Kilohertz/releases/tag/v0.3.0-beta.2">Release notes</a>
 </p>
 
 <p align="center">
@@ -28,15 +28,16 @@ When your playlist goes from a 96 kHz track to a 44.1 kHz track, your Mac’s ou
 - **Check the actual output rate** in the menu bar and compare it with the song’s rate.
 - **Choose a device** or follow your Mac’s default output.
 - Turn on **Monitor Only** to watch both rates without changing your audio settings.
+- Use **Copy Diagnostics** to see what happened during the last five switches. The report stays on your Mac until you share it.
 
 ## Installation
 
-[Download Kilohertz for macOS](https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.1/Kilohertz-0.3.0-beta.1-macOS.zip) (ZIP). The same download works on Apple silicon and Intel Macs.
+[Download Kilohertz for macOS](https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.2/Kilohertz-0.3.0-beta.2-macOS.zip) (ZIP). The same download works on Apple silicon and Intel Macs. If you’re upgrading from Beta 1, your settings carry over.
 
 <details>
 <summary>Verify the download (optional)</summary>
 
-Download the [SHA-256 checksum](https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.1/Kilohertz-0.3.0-beta.1-macOS.zip.sha256). Before unzipping, open Terminal, type `shasum -a 256`, add a space, drag in the ZIP and press Return. Compare the first 64 characters with the checksum in the file. If they differ, discard the ZIP.
+Download the [SHA-256 checksum](https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.2/Kilohertz-0.3.0-beta.2-macOS.zip.sha256). Before unzipping, open Terminal, type `shasum -a 256`, add a space, drag in the ZIP and press Return. Compare the first 64 characters with the checksum in the file. If they differ, discard the ZIP.
 
 </details>
 
@@ -76,9 +77,9 @@ Changing the rate can briefly interrupt every app using that device. Matching ra
 
 ## Feedback
 
-To report a missed switch, [open a GitHub issue](https://github.com/SaltedTan/Kilohertz/issues/new/choose) with your macOS version, device model and the rates shown under **Music** and **Output**. Reports from DAC users are especially welcome.
+If Kilohertz misses a switch, choose [**Copy Diagnostics**](docs/Switching.md#diagnostics) before refreshing the track. Review the text before pasting it into a [switching report](https://github.com/SaltedTan/Kilohertz/issues/new?template=switching.yml). Please omit song names, personal paths and serial numbers.
 
-If your build includes [**Copy Diagnostics**](docs/Switching.md#diagnostics), choose it from the menu just after a missed switch. Review the text before pasting it into the issue. Please omit song names, personal paths and serial numbers.
+Using an external DAC? [Share a device report](https://github.com/SaltedTan/Kilohertz/issues/new?template=device.yml) with the model, connection, rates tested and what happened when you reconnected it. Successful tests help too.
 
 See [Contributing](CONTRIBUTING.md) to suggest a feature, share a device test or open a pull request. Please [report security vulnerabilities privately](SECURITY.md).
 

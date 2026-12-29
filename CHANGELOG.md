@@ -1,5 +1,15 @@
 # Release notes
 
+## [0.3.0 Beta 2](https://github.com/SaltedTan/Kilohertz/releases/tag/v0.3.0-beta.2) · Build 13 · 29 December 2026
+
+- Kilohertz now reads playback state and sample rate directly from the running Music app using Apple Events. In [100 automatic transitions on MacBook Pro speakers](docs/releases/v0.3.0-beta.2.md#switching-speed), median switching time fell by 142 ms from 48 to 44.1 kHz and 110 ms in the reverse direction.
+- Extra checks at 150 ms and 1.25 seconds help catch streams that briefly report the previous track’s rate.
+- Choose **Copy Diagnostics** before refreshing a missed switch. The [local report](docs/Switching.md#diagnostics) includes device capabilities, Music access, the current decision and up to five recent switches. Review the text before sharing it.
+- The [playback test runner](docs/Testing.md#test-a-wired-dac) can now check wired DACs, fallback rates and reconnection. [Share your results](https://github.com/SaltedTan/Kilohertz/issues/new?template=device.yml) even if every switch worked.
+- Updated SimplyCoreAudio to 4.1.1 and Swift Atomics to 1.3.1.
+
+Quit Beta 1 before upgrading. Your settings carry over. The [installation instructions](README.md#installation) cover the macOS warning for this locally signed, unnotarized beta.
+
 ## [0.3.0 Beta 1](https://github.com/SaltedTan/Kilohertz/releases/tag/v0.3.0-beta.1) · Build 12 · 28 December 2026
 
 Kilohertz is a macOS menu bar app for listeners who switch between Apple Music tracks recorded at different sample rates. This first public beta supports macOS 15 or later on Apple silicon and Intel. It uses a local signature without Apple notarization. See the [installation notes](README.md#installation) for the first launch.
