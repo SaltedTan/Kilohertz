@@ -6,7 +6,7 @@ Kilohertz queries Music as soon as it receives a playback notification. Music ca
 
 Starting with 0.3.0 Beta 2, Kilohertz sends Apple Events directly to the running Music process. It checks player state first and requests the current track’s sample rate only while Music is playing. The reads share a two-second timeout that begins after the Automation permission check. Even a valid rate can belong to the previous stream, so Kilohertz rechecks at 150 ms and 1.25 seconds in addition to its regular checks.
 
-In builds after Beta 2, Kilohertz checks playback position when Music reports 44.1 kHz at a track change and the output is above 48 kHz. Music can report 44.1 kHz at position zero while a second 96 kHz song loads. Kilohertz leaves the output alone while that reading is uncertain.
+Starting with Beta 3, Kilohertz checks playback position when Music reports 44.1 kHz and the output is above 48 kHz. Music can report 44.1 kHz at position zero while a second 96 kHz song loads. Kilohertz leaves the output alone while that reading is uncertain.
 
 If Music still reports 44.1 kHz at position zero after 850 ms, Kilohertz checks every 100 ms through 1.45 seconds. As soon as playback advances, it reads the rate again in case Music changed formats between queries. A different rate ends the wait immediately. At the scheduled 1.6-second check, Kilohertz accepts a fresh rate even if the position is still zero. A genuine drop to 44.1 kHz can take longer in this case, and streams that buffer longer can still cause an extra switch.
 
