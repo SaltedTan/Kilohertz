@@ -38,7 +38,17 @@ Run `swift test --filter MenuStatusTests` for offline checks with simulated devi
 3. Turn off **Switch Automatically** and play a song at another rate. The readings can differ in **Monitor Only**. Turn switching back on and check the result. Throughout this guide, enabling Monitor Only means turning off Switch Automatically in the development build.
 4. Try Tab, Shift-Tab, Up and Down with macOS Keyboard Navigation both on and off. Use Space to open each menu and operate the switch. Check focus after closing a menu with Escape. Escape again should dismiss the popover.
 5. With VoiceOver, check the heading, both rates, one device picker with its current value and the switch state. Choose **Copy Diagnostics** and check its brief confirmation and announcement. Check that automatic track changes don’t interrupt speech.
-6. Check **Settings → About Kilohertz**, open **Choose Script…** and cancel the file picker. Check that ⌘Q quits Kilohertz.
+6. Choose **Settings…**, then close the window with ⌘W. Reopen the popover and press ⌘, to open the same window. Check that ⌘Q quits Kilohertz.
+
+## Check Settings and Launch at Login
+
+Run `swift test --filter LoginItemTests` to simulate registration, removal, approval, failures and external changes without modifying login items. For live checks, use a test account and a single copy of Kilohertz in Applications.
+
+1. Open Settings twice. Expect one window and no Music permission prompt from opening it. Switch **Menu Bar Display** between the rate and wave icon. Check the menu bar immediately and after relaunching.
+2. With automatic switching off, change both Audio settings and verify they persist. Turn direct reading off and back on. Check **Last Access Check** against the most recent Music access result. Cancel **Choose Script…** and confirm the previous selection stays intact. Check **About Kilohertz** and **Welcome to Kilohertz…**.
+3. Note the original login item state. Turn on **Launch at Login** and verify the entry in **System Settings → General → Login Items & Extensions**. If macOS needs approval, follow **Open Login Items…**. Change the entry in System Settings and return to Kilohertz. The switch should reflect the system’s choice.
+4. After enabling the item, quit Kilohertz before signing out so macOS window restoration can’t account for a relaunch. Sign in and expect one menu bar item with Settings closed. Turn the option off, quit, then sign out and in again. Verify Kilohertz stays closed. Restore the original setting.
+5. With the normal copy closed, run `make monitor`. Check that **Launch at Login** and **Read Current Track from Music** are disabled and the session makes no registration changes.
 
 ## Check the welcome window and Music access
 

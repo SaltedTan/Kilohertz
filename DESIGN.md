@@ -25,7 +25,15 @@ The first launch shows one optional window. Use the same live rate label or wave
 
 Use system text styles, the Mac’s accent color and a native default button. Return continues, while Escape, ⌘W and the close button dismiss the window. Keep the window available from Settings. Let macOS ask for Music access after the introduction and keep playback controls in Music.
 
+## Settings
+
+Use a single native Settings window for infrequent choices. Keep the output picker and automatic switching in the popover. Make Settings available from there with ⌘, and keep changes immediate. Use the same wave mark in the display picker and the menu bar.
+
+Group the controls under General, Audio, Music and Advanced. Give each group an accessible heading. Show login approval or failure next to the switch with a direct route to Login Items. Use the last Music access result so opening Settings never triggers a permission request.
+
 ## References
+
+Apple’s [Settings guidelines](https://developer.apple.com/design/human-interface-guidelines/settings) informed the single-pane window title, keyboard shortcut and split between immediate playback controls and persistent preferences.
 
 Apple’s [Onboarding](https://developer.apple.com/design/human-interface-guidelines/onboarding) and [Privacy](https://developer.apple.com/design/human-interface-guidelines/privacy#Requesting-permission) guidelines informed the short introduction and permission timing. The onboarding reference was reviewed at a 1200 pixel desktop width on 29 December 2026. The native window was checked in light and dark appearances on macOS.
 
