@@ -1,5 +1,13 @@
 # Release notes
 
+## [0.3.0 Beta 3](https://github.com/SaltedTan/Kilohertz/releases/tag/v0.3.0-beta.3) · Build 14 · 29 December 2026
+
+- Kilohertz now rechecks a 44.1 kHz reading while Music buffers at position zero and the output is above 48 kHz. This helps keep the output steady between two high-resolution songs.
+- If Music reports the same drop in the final three seconds of a confirmed high-resolution song, Kilohertz waits for the next playback event. If the event never arrives, it checks again after 3.5 seconds. A genuine drop to 44.1 kHz can take longer in either case. See [how switching works](docs/Switching.md).
+- In [100 automatic transitions on MacBook Pro speakers](docs/releases/v0.3.0-beta.3.md#playback-tests), all 34 transitions between 96 kHz songs kept the output steady. Each of the 66 rate changes took one verified switch.
+
+Quit the previous version before upgrading. Beta 1 and Beta 2 settings carry over. See the [installation instructions](README.md#installation) for this locally signed, unnotarized beta.
+
 ## [0.3.0 Beta 2](https://github.com/SaltedTan/Kilohertz/releases/tag/v0.3.0-beta.2) · Build 13 · 29 December 2026
 
 - Kilohertz now reads playback state and sample rate directly from the running Music app using Apple Events. In [100 automatic transitions on MacBook Pro speakers](docs/releases/v0.3.0-beta.2.md#switching-speed), median switching time fell by 142 ms from 48 to 44.1 kHz and 110 ms in the reverse direction.
