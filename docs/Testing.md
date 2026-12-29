@@ -62,6 +62,8 @@ Set up one row below and run `make test-wake`. The runner chooses the check from
 
 For both playing checks, `automatic resume` means playback advanced during the initial check. If the same song stayed paused, the runner offers the manual step. A `manual resume` pass covers playback after the prompt and leaves automatic recovery unverified. The runner can’t tell what started playback. If it sees no playback within 60 seconds of the prompt or the song never advances, it reports an inconclusive result and exits unsuccessfully.
 
+Keep one copy of Kilohertz running throughout the check. If macOS briefly omits it from the app list after wake, the runner retries for up to 250 ms without extending the playback check. It must find the same copy again. Quitting, restarting or opening a second copy fails the check.
+
 The runner prints the observed rates and the timing of output readings after wake. It allows the same device to take time to return and requires the expected readings to settle for at least 0.8 seconds. A brief observed rate change fails a check that requires an unchanged output, including while waiting for Play. An unchanged output that already matched demonstrates that it stayed steady. The runner cannot detect a same-rate write or identify which process changed a rate. Use **Copy Diagnostics** to check Kilohertz’s recent requests.
 
 For a wired DAC, choose it as the system output and use `KILOHERTZ_OUTPUT=dac make test-wake`. Select **System Default** or that same DAC in Kilohertz and use a rate the DAC supports directly. Keep it connected throughout the test.

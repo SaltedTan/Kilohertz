@@ -42,10 +42,10 @@ struct MacWake: WakeIO {
     }
 
     func validate() throws {
-        let (current, prefs) = try PlaybackOutput.runningSwitcher()
-        guard current == app, prefs.string(forKey: "DeviceUID") == selection,
+        let (_, prefs) = try PlaybackOutput.runningSwitcher(expected: app)
+        guard prefs.string(forKey: "DeviceUID") == selection,
               prefs.bool(forKey: "MonitorOnly") == monitorOnly else {
-            throw Failure("Kilohertz, its output selection or Monitor Only changed during the check.")
+            throw Failure("The output selection or Monitor Only changed during the check.")
         }
         if let music {
             try music.requireReady("Music")
@@ -217,11 +217,12 @@ func checkWake(io: any WakeIO, workspace: NotificationCenter = NSWorkspace.share
     var lastRate: Int?
     var playback = WakePlayback()
 
-    func sample() throws {
+    func sample(until deadline: Double = .infinity) throws {
         if let failure = events.failure { throw failure }
         if !scenario.requiresPlayback && events.playingAt != nil {
             throw Failure("Music started playing during the \(scenario.rawValue) check.")
         }
+        guard io.now <= deadline else { return }
         if events.slept && events.wokeAt == nil { return }
         let rate = try io.rate()
         if let rate {
@@ -245,6 +246,22 @@ func checkWake(io: any WakeIO, workspace: NotificationCenter = NSWorkspace.share
         try sample()
     }
 
+    // After wake, Launch Services briefly returned no matches for a live
+    // Kilohertz process. Require the same single app to reappear, even on
+    // the final check, without crediting output readings past the deadline.
+    func validateAfterWake(until deadline: Double) throws {
+        let retryUntil = io.now + 0.25
+        while true {
+            do {
+                return try io.validate()
+            } catch let missing as SwitcherNotListed {
+                try io.pump()
+                try sample(until: deadline)
+                guard io.now < retryUntil else { throw missing }
+            }
+        }
+    }
+
     func observe(from start: Double, until deadline: Double, waitingForPlay: Bool = false) throws {
         func finished() -> Bool {
             io.now >= deadline || (waitingForPlay && events.playingAt != nil)
@@ -256,7 +273,8 @@ func checkWake(io: any WakeIO, workspace: NotificationCenter = NSWorkspace.share
                 try pump()
                 continue
             }
-            try io.validate()
+            try validateAfterWake(until: deadline)
+            if finished() { return }
             if let original {
                 // Stop an in-flight Apple Event at the cutoff or as soon
                 // as Play starts a new measurement window.
@@ -277,8 +295,8 @@ func checkWake(io: any WakeIO, workspace: NotificationCenter = NSWorkspace.share
             }
             nextCheck = io.now + 0.4
         }
-        try io.validate()
         try sample()
+        try validateAfterWake(until: deadline)
     }
 
     try events.observe(io: io, workspace: workspace, player: playerEvents) {

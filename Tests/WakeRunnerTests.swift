@@ -3,6 +3,12 @@ import CoreAudio
 import XCTest
 @testable import PlaybackTest
 
+private struct SimulatedSwitcher: PlaybackApplication, Equatable {
+    var id = 1
+    var isFinishedLaunching = true
+    var isTerminated = false
+}
+
 @MainActor
 private final class SimulatedWake: WakeIO {
     let workspace = NotificationCenter()
@@ -25,11 +31,14 @@ private final class SimulatedWake: WakeIO {
     var postWake = true
     var step: ((SimulatedWake) throws -> Void)?
     var invalid = false
+    var original = SimulatedSwitcher()
+    var listed = [SimulatedSwitcher()]
 
     func rate() -> Int? { output }
     func supports(_ rate: Int) -> Bool { supported }
 
     func validate() throws {
+        _ = try PlaybackOutput.selectSwitcher(listed, expected: original)
         if invalid { throw Failure("Setup changed.") }
     }
 
@@ -65,6 +74,66 @@ private final class SimulatedWake: WakeIO {
 
 @MainActor
 final class WakeRunnerTests: XCTestCase {
+    func testEmptyAppListRecoversDuringWakeAndAtFinalManualCheck() throws {
+        let io = SimulatedWake()
+        io.monitorOnly = true
+        io.output = 44_100
+        io.step = { sim in
+            if sim.now == 1 { sim.state = "paused" }
+            if sim.now == 15 {
+                sim.state = "playing"
+                sim.notifyPlaying()
+            }
+            // The speaker run lost the app for one lookup. The same process
+            // was listed again about 104 ms later. Include the final check.
+            if sim.now == 1.15 || sim.now == 27 { sim.listed = [] }
+            if sim.now == 1.3 || sim.now == 27.15 { sim.listed = [sim.original] }
+            // A change after the measurement window is outside the check.
+            if sim.now == 27.05 { sim.output = 48_000 }
+        }
+        try io.run()
+        XCTAssertEqual(io.prompts, [13])
+        XCTAssertEqual(io.now, 27.15, accuracy: 0.01)
+        XCTAssertTrue(io.log.last?.contains("PASS Monitor Only") == true)
+    }
+
+    func testMissingAppMustBeConfirmedAndOnlyRetriedAfterWake() {
+        XCTAssertThrowsError(try PlaybackOutput.selectSwitcher([SimulatedSwitcher](), expected: nil)) {
+            XCTAssertTrue($0 is Failure)
+        }
+        for afterWake in [false, true] {
+            let io = SimulatedWake()
+            if !afterWake { io.listed = [] }
+            io.step = { sim in if sim.now == 1 { sim.listed = [] } }
+            XCTAssertThrowsError(try io.run()) { XCTAssertTrue($0 is SwitcherNotListed) }
+            XCTAssertEqual(io.now, afterWake ? 1.4 : 0, accuracy: 0.01)
+            XCTAssertEqual(io.queries, afterWake ? 1 : 0)
+        }
+    }
+
+    func testAppRetryNeverAcceptsChangedSetupOrDropsOutputSamples() {
+        for fault in ["quit", "launching", "restart", "duplicate", "settings", "output"] {
+            let io = SimulatedWake()
+            io.monitorOnly = true
+            io.step = { sim in
+                if sim.now == 1.15 { sim.listed = [] }
+                if sim.now == 1.2 {
+                    switch fault {
+                    case "quit": sim.original.isTerminated = true
+                    case "launching": sim.original.isFinishedLaunching = false
+                    case "restart": sim.listed = [SimulatedSwitcher(id: 2)]
+                    case "duplicate": sim.listed = [sim.original, SimulatedSwitcher(id: 2)]
+                    case "settings": sim.listed = [sim.original]; sim.invalid = true
+                    default: sim.output = 44_100
+                    }
+                }
+                if sim.now == 1.25 { sim.output = 96_000; sim.listed = [sim.original] }
+            }
+            XCTAssertThrowsError(try io.run(), fault) { XCTAssertTrue($0 is Failure, fault) }
+            XCTAssertEqual(io.now, 1.2, accuracy: 0.01, fault)
+        }
+    }
+
     func testPlayingRecoversAfterDelayedDeviceAndMusic() throws {
         let io = SimulatedWake()
         io.step = { sim in
