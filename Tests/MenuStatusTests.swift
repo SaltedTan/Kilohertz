@@ -112,6 +112,24 @@ final class MenuStatusTests: XCTestCase {
         XCTAssertFalse(output.canCheckCurrentTrack)
     }
 
+    func testUnavailableAccessCanRetryWithoutDiscardingAPlaybackReport() {
+        let hardware = SimulatedHardware()
+        let output = makeOutput(hardware)
+        output.musicAccess = .unavailable
+        output.updateSource(nil, status: .rateUnavailable)
+        XCTAssertEqual(output.menuStatus.title, "Couldn’t check Music access")
+        XCTAssertEqual(output.statusText, output.menuStatus.title)
+        XCTAssertNil(output.menuStatus.action)
+        XCTAssertTrue(output.canCheckCurrentTrack)
+
+        output.updateSource(nil, status: .checkingMusic)
+        XCTAssertFalse(output.canCheckCurrentTrack)
+        output.updateSource(.init(rate: 48_000), status: nil)
+        XCTAssertEqual(output.menuStatus.kind, .matched)
+        XCTAssertFalse(output.canCheckCurrentTrack)
+        XCTAssertTrue(hardware.writes.isEmpty)
+    }
+
     func testDisconnectedSelectionAndDefaultHaveDifferentGuidance() {
         let hardware = SimulatedHardware()
         let output = makeOutput(hardware)

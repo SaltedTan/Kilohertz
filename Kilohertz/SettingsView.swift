@@ -31,11 +31,13 @@ struct SettingsView: View {
             Section {
                 Toggle(isOn: $output.preferFamily) {
                     Text("Prefer Same Rate Family")
-                    Text("For example, if 88.2 kHz is unavailable, prefer 44.1 kHz.")
+                    Text("If 88.2 kHz is unavailable, prefer 44.1 kHz over 96 kHz.")
+                        .foregroundStyle(Color.menuDetail)
                 }
                 Toggle(isOn: $output.switchDepth) {
                     Text("Switch Bit Depth")
-                    Text("Use a compatible format when the song’s bit depth is known.")
+                    Text("Use the lowest supported bit depth that fits the song.")
+                        .foregroundStyle(Color.menuDetail)
                 }
             } header: {
                 sectionTitle("Audio", symbol: "waveform")
@@ -47,7 +49,8 @@ struct SettingsView: View {
                     set: { output.readMusicDirectly = $0; readingChanged() }
                 )) {
                     Text("Read Current Track from Music")
-                    Text("Check the song’s rate when playback starts or resumes.")
+                    Text("Read the sample rate when playback starts or resumes.")
+                        .foregroundStyle(Color.menuDetail)
                 }
                 .disabled(output.locked)
                 musicAccess
@@ -60,9 +63,9 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Run Script After Switching").font(.body)
                         Text(script.isEmpty ? "No script selected" : URL(fileURLWithPath: script).lastPathComponent)
+                            .foregroundStyle(Color.menuDetail)
                             .lineLimit(1)
                             .truncationMode(.middle)
-                            .foregroundStyle(.secondary)
                             .help(script)
                     }
                     Spacer()
@@ -76,6 +79,7 @@ struct SettingsView: View {
                 sectionTitle("Advanced", symbol: "slider.horizontal.3")
             } footer: {
                 Text("Only choose a trusted script. It runs after a verified output change.")
+                    .foregroundStyle(Color.menuDetail)
             }
         }
         .formStyle(.grouped)
@@ -119,7 +123,7 @@ struct SettingsView: View {
             .disabled(output.locked || !login.canChange)
         if output.locked {
             Text("Login items and Music access are locked in this read-only session.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.menuDetail)
         } else if let message = loginMessage {
             HStack {
                 Text(message)
@@ -150,19 +154,31 @@ struct SettingsView: View {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                     }
                 case .denied:
-                    Text("Denied")
+                    Text("Denied").foregroundStyle(Color.menuDetail)
                     Button("Open Automation Settings…", action: SystemSettings.automation.open)
+                    retryAccess
                 case .needsConsent:
                     Button("Allow Music Access…", action: checkTrack)
                         .disabled(!output.canCheckCurrentTrack)
-                case .unavailable: Text("Unavailable")
+                case .unavailable:
+                    Text("Unavailable").foregroundStyle(Color.menuDetail)
+                    retryAccess
                 case .notChecked: Text(output.status == .checkingMusic ? "Checking…" : "Waiting for Music")
                 }
             }
         } else {
             Text("Kilohertz waits for playback reports. Some songs may not report a rate.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.menuDetail)
         }
+    }
+
+    private var retryAccess: some View {
+        Button("Retry", action: checkTrack)
+            .accessibilityLabel("Retry Music Access Check")
+            .disabled(!output.canCheckCurrentTrack)
+            .help(output.source == nil
+                  ? "Check Music access and read the current track."
+                  : "Play the next song to check again without losing this reading.")
     }
 
     private func showAbout() {

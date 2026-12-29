@@ -46,7 +46,7 @@ extension OutputDevices {
         guard device != nil else {
             return selectedUID == nil
                 ? MenuStatus(.disconnected, "No output available", "Choose an output in Sound settings.", action: .soundSettings)
-                : MenuStatus(.disconnected, "Waiting for selected output", "Reconnect it or choose another device.")
+                : MenuStatus(.disconnected, "Selected output is offline", "Reconnect it or choose another output.")
         }
 
         switch status {
@@ -56,8 +56,11 @@ extension OutputDevices {
             return MenuStatus(.waiting, "Checking Music…", "Reading the current track’s sample rate.")
         case .rateUnavailable:
             if readMusicDirectly && musicAccess == .denied {
-                return MenuStatus(.accessDenied, "Music access denied", "Allow Music under Kilohertz in Automation.",
+                return MenuStatus(.accessDenied, "Music access denied", "Allow Music under Kilohertz in Automation, then check the track again.",
                                   action: .automationSettings)
+            }
+            if readMusicDirectly && musicAccess == .unavailable {
+                return MenuStatus(.waiting, "Couldn’t check Music access", "Make sure Music is open, then check the track again.")
             }
             if readMusicDirectly && musicAccess == .needsConsent {
                 return MenuStatus(.waiting, "Music access needed", "Allow Kilohertz to read the current track.",

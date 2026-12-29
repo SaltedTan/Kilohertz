@@ -83,6 +83,10 @@ private struct WelcomeView: View {
         if output.conflict {
             return "Kilohertz shows the song and output rates. Quit the other switcher to let Kilohertz adjust your output."
         }
+        if output.device == nil {
+            let status = output.menuStatus
+            return "\(status.title). \(status.detail)"
+        }
         if output.isMonitoring {
             return "Monitor Only is on. Kilohertz shows the song and output rates without changing your audio settings."
         }
@@ -91,9 +95,14 @@ private struct WelcomeView: View {
 
     private var menuTip: String {
         let item = icon ? "the wave icon" : (output.actual == nil ? "the crossed-out waveform" : "the output rate")
-        let action = output.conflict
-            ? "Click \(item) to compare the song and output rates."
-            : "Click \(item) to see the song’s rate and turn automatic switching on or off."
+        let action: String
+        if output.conflict {
+            action = "Click \(item) to compare the song and output rates."
+        } else if output.device == nil {
+            action = "Click \(item) to choose which output Kilohertz adjusts."
+        } else {
+            action = "Click \(item) to compare rates and turn automatic switching on or off."
+        }
         if #available(macOS 27, *) {
             return action + " If you don’t see it, click the double chevron first."
         }
