@@ -18,6 +18,7 @@ Open `Kilohertz.xcodeproj` and select the Kilohertz scheme, or use these command
 | `make test` | Run the Swift tests using simulated devices, playback events and recorded measurements. |
 | `make test-dac` | Exercise the DAC test runner offline with simulated devices and Music. No DAC, playlist, running apps or permissions needed. |
 | `make test-replay` | Replay just the recorded switching decisions and speaker timings offline. |
+| `make test-wake` | Guide one real sleep and wake cycle. You control sleep, Music and the output. No playlist required. |
 | `make build` | Build and verify a locally signed app in `dist/Kilohertz.app`. |
 | `make build DIST=dist/preview` | Build a separate copy in `dist/preview/Kilohertz.app` while the usual copy is running. Quit the running app before opening the new one. |
 | `make package` | Build a universal app and a local ZIP with a SHA-256 checksum. Verify the unpacked copy. |
@@ -41,14 +42,26 @@ Use a Mac or account where Kilohertz has yet to request Music access. Open Music
 
 ## Check sleep and wake recovery
 
-Run `swift test --filter WakeRecoveryTests` for the offline checks. They simulate delays in Music and Core Audio, a changed default output, and a selected DAC returning with a new device number. They leave the Mac awake.
+Run `swift test --filter Wake` to exercise the app and runner offline. These tests simulate power notifications, Music and Core Audio. The Mac stays awake.
 
-For a real sleep test, use the development build on a Mac you can put to sleep. Quit other copies first. Disable post-switch scripts and use **System Default** with **Read Current Track from Music** on.
+For a real cycle, use a build with wake recovery. Beta 3 predates this change. To keep your installed copy, run `make build DIST=dist/preview`, quit the installed app, then open `dist/preview/Kilohertz.app`. Quit LosslessSwitcher. Choose the built-in speakers in macOS and **System Default** in Kilohertz. Enable **Read Current Track from Music** and disable post-switch scripts.
 
-1. Play a known track and confirm the output rate in Audio MIDI Setup. Choose **Apple menu → Sleep**, then wake the Mac. If Music resumes, the output should match the playing track without **Check Current Track**. An output that already matches should get no new request in **Copy Diagnostics**.
-2. Repeat with Music paused, then with Music closed. Kilohertz should leave playback and the output alone. Start a song at a different supported rate and confirm that switching resumes.
-3. Repeat in **Monitor Only**. The menu should show the current output and leave its rate unchanged.
-4. If you have a DAC, select it by name, sleep the Mac and disconnect the DAC. Wake the Mac and resume playback with **Monitor Only** off. The speakers should stay at their existing rate. Reconnect the DAC and check that only the DAC follows the playing track.
+Set up one row below and run `make test-wake`. The runner chooses the check from your current settings and playback state. It never puts the Mac to sleep, changes playback or writes to the output. Playback may be audible. When Music is open, Terminal may ask for permission to read it.
+
+| Starting state | Expected result after wake |
+| --- | --- |
+| Play a song at a supported rate such as 96 kHz with Monitor Only off. | Playback advances on the same song and the output matches its rate. |
+| Pause a song with Monitor Only off. | The same song stays paused and the output rate stays unchanged. |
+| Quit Music with Monitor Only off. | Music stays closed. The runner skips all Music queries and checks that the output rate stays unchanged. |
+| Enable Monitor Only and play a song, ideally at a different rate from the output. | The song resumes and the output keeps its original rate. |
+
+Check the printed starting state, then choose **Apple menu → Sleep** within two minutes. Wake the Mac and leave playback, settings and the output alone for 12 seconds. A screen lock or display sleep alone cannot pass. Repeat the command for each row. Quit the preview before reopening your usual copy.
+
+The runner prints the observed rates and the timing of output readings after wake. It allows the same device to take time to return and requires the expected readings to settle for at least 0.8 seconds. A brief observed rate change fails a check that requires an unchanged output. If playback never advances, the playing check is inconclusive and exits unsuccessfully. An unchanged output that already matched demonstrates that it stayed steady. The runner cannot detect a same-rate write or identify which process changed a rate. Use **Copy Diagnostics** to check Kilohertz’s recent requests.
+
+For a wired DAC, choose it as the system output and use `KILOHERTZ_OUTPUT=dac make test-wake`. Select **System Default** or that same DAC in Kilohertz and use a rate the DAC supports directly. Keep it connected throughout the test.
+
+To check disconnection manually, select a DAC by name, sleep the Mac and disconnect the DAC. Wake the Mac and resume playback with **Monitor Only** off. The speakers should stay at their existing rate. Reconnect the DAC and check that only the DAC follows the playing track.
 
 ## Automate playback on the built-in speakers
 
