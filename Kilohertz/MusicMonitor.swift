@@ -12,10 +12,12 @@ private actor MusicReader {
     // thread and outside the short timeout for actual Music queries.
     func requestAccess(to pid: pid_t, prompt: Bool) -> MusicAccess {
         guard !Task.isCancelled else { return .notChecked }
+        MusicTiming.mark("auth-begin")
         let target = NSAppleEventDescriptor(processIdentifier: pid)
         let status = AEDeterminePermissionToAutomateTarget(
             target.aeDesc, AEEventClass(kAECoreSuite), AEEventID(kAEGetData), prompt
         )
+        MusicTiming.mark("auth-done")
         log.info("Music Automation status=\(status)")
         switch status {
         case noErr: return .allowed
@@ -26,7 +28,9 @@ private actor MusicReader {
     }
 
     func currentTrack(pid: pid_t, switchingFrom outputRate: Int?, confirmedRate: Int?) -> MusicReply {
-        MusicQuery.currentTrack(pid: pid, switchingFrom: outputRate, confirmedRate: confirmedRate)
+        MusicTiming.mark("actor")
+        defer { MusicTiming.mark("done") }
+        return MusicQuery.currentTrack(pid: pid, switchingFrom: outputRate, confirmedRate: confirmedRate)
     }
 }
 
@@ -72,8 +76,12 @@ final class MusicMonitor {
         self.output = output
         self.welcome = welcome
         DistributedNotificationCenter.default().publisher(for: .init("com.apple.Music.playerInfo"))
+            #if KILOHERTZ_TIMING
+            .handleEvents(receiveOutput: { _ in MusicTiming.mark("receive") })
+            #endif
             .receive(on: DispatchQueue.main)
             .sink { [weak self] note in
+                MusicTiming.mark("delivered")
                 self?.playerEvent(playing: note.userInfo?["Player State"] as? String == "Playing")
             }.store(in: &subscriptions)
 
@@ -167,7 +175,9 @@ final class MusicMonitor {
         } else {
             output.updateSource(nil, status: .checkingMusic)
         }
+        MusicTiming.mark("queued")
         pending = Task { [applications, output, reader, reports] in
+            MusicTiming.mark("task")
             let instance = await applications.resolve(
                 retryIfMissing: trigger != .snapshot, isRunning: { !$0.isTerminated },
                 find: { Self.musicApplication },
@@ -191,16 +201,21 @@ final class MusicMonitor {
             log.info("Starting Music checks, player event=\(trigger.boundary != nil), wake=\(trigger == .wake)")
             @MainActor func checkAccess() async -> MusicAccess {
                 guard output.readMusicDirectly else { return .notChecked }
+                MusicTiming.mark("permission")
                 let access = await reader.requestAccess(to: pid, prompt: prompt)
                 guard !Task.isCancelled, !music.isTerminated else { return .notChecked }
+                MusicTiming.mark("auth-main")
                 output.musicAccess = access
+                MusicTiming.mark("auth-published")
                 return access
             }
             @MainActor func currentTrack() async -> MusicReply {
                 guard output.readMusicDirectly else { return .unavailable }
                 let outputRate = trigger != .snapshot && !output.isMonitoring ? output.actual?.rate : nil
+                MusicTiming.mark("query")
                 let reply = await reader.currentTrack(pid: pid, switchingFrom: outputRate,
                                                       confirmedRate: output.source?.rate)
+                MusicTiming.mark("reply")
                 log.info("Music reply \(String(describing: reply), privacy: .public), output=\(output.actual?.rate ?? 0) Hz")
                 return reply
             }
@@ -208,9 +223,11 @@ final class MusicMonitor {
                 switch observation {
                 case .format(let format):
                     if trigger == .wake { output.reloadDevices() }
+                    MusicTiming.mark("decision")
                     let elapsed = Int(start.duration(to: .now) / .milliseconds(1))
                     log.info("Applying Music rate=\(format.rate) Hz after \(elapsed) ms")
                     output.updateSource(format, status: nil, detectionMS: elapsed)
+                    MusicTiming.mark("published")
                 case .idle: output.updateSource(nil, status: .waitingForPlayback)
                 case .unavailable:
                     output.updateSource(nil, status: output.readMusicDirectly ? .rateUnavailable : .waitingForReport)

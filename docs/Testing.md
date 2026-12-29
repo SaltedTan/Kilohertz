@@ -67,6 +67,28 @@ Run `swift test --filter WelcomeSessionTests` for offline checks. For a first la
 3. A pass means the speakers reach the correct rate on every transition without **Check Current Track**. The log should show one verified switch per rate change. A pause and resume at the same rate should cause no extra write.
 4. Separately, skip twice in quick succession and pause during a switch. Resume and confirm the speakers follow the final track even if an earlier change was still in progress.
 
+## Profile Music detection
+
+Build a separate copy with timing enabled. Quit the running copy, open `dist/profile/Kilohertz.app` and start the log stream before playing a song.
+
+```sh
+make build MUSIC_TIMING=1 DIST=dist/profile
+log stream --level info --style compact --predicate 'subsystem == "io.github.saltedtan.kilohertz" AND category == "MusicTiming"'
+```
+
+Each timing message gives uptime in nanoseconds, a task identifier and a stage. Subtract the timestamps and divide by 1,000,000 for milliseconds. Follow one task identifier from `task` onward. Notification and label updates can run outside a task. For automatic transitions, use the first query after the Playing event with direct reading on and bit depth switching off.
+
+| Interval | What it measures |
+| --- | --- |
+| `receive` to `delivered` | Notification delivery to the main queue |
+| `queued` to `task` | Main actor scheduling |
+| `auth-begin` to `auth-done`, then `auth-main` | Automation permission check, then the return to the main actor |
+| `auth-published` to `query` | Scheduling the first probe, including any intervening menu bar updates |
+| `query` to `actor`, then `send-` to `recv-` | Reader queue, then each Music request for state, rate, position (`pPos`) or duration (`pDur`) |
+| `done` to `reply`, then `decision` | Return to the main actor, then selection of a rate |
+
+`view-SampleRateLabel` marks a menu bar label evaluation. The timing trace omits song and device identifiers. Normal builds omit the trace. Use a normal build for final playback benchmarks.
+
 ## Check sleep and wake recovery
 
 Run `swift test --filter Wake` to exercise the app and runner offline. These tests simulate power notifications, Music and Core Audio. The Mac stays awake.

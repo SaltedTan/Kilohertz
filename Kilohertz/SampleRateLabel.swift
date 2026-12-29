@@ -9,6 +9,7 @@ struct SampleRateLabel: View {
     @ObservedObject var output: OutputDevices
 
     var body: some View {
+        let _ = MusicTiming.mark("view-SampleRateLabel")
         if let format = output.actual {
             let label = output.switchDepth ? format.label : format.rateLabel
             Text(label)
