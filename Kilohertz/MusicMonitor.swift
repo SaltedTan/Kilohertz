@@ -55,8 +55,10 @@ final class MusicMonitor {
     private let reports = ReportReader()
     private let applications = MusicApplicationLookup<NSRunningApplication>()
     private let output: OutputDevices
+    private let welcome: WelcomeSession
     private var subscriptions = Set<AnyCancellable>()
     private var pending: Task<Void, Never>?
+    private var pendingBoundary: Date?
     private var lastEvent: Date?
 
     private static var musicApplication: NSRunningApplication? {
@@ -66,8 +68,9 @@ final class MusicMonitor {
 
     static var musicPID: pid_t? { musicApplication?.processIdentifier }
 
-    init(output: OutputDevices) {
+    init(output: OutputDevices, welcome: WelcomeSession) {
         self.output = output
+        self.welcome = welcome
         DistributedNotificationCenter.default().publisher(for: .init("com.apple.Music.playerInfo"))
             .receive(on: DispatchQueue.main)
             .sink { [weak self] note in
@@ -129,19 +132,32 @@ final class MusicMonitor {
         check(.playing(since: max(previous ?? start, start)))
     }
 
-    func refresh() {
-        check(.snapshot)
+    func refresh(userInitiated: Bool = false) {
+        check(.snapshot, userInitiated: userInitiated)
+    }
+
+    func finishWelcome(continued: Bool) {
+        guard welcome.finish(continued: continued, output: output) else { return }
+        // If Music just started playing, keep the same report lookup and
+        // buffering window available even if the user declines access.
+        if output.status == .checkingMusic, let pendingBoundary {
+            check(.playing(since: pendingBoundary), userInitiated: true)
+        } else {
+            refresh(userInitiated: true)
+        }
     }
 
     func checkCurrentTrack() {
         guard output.canCheckCurrentTrack else { return }
-        check(.snapshot)
+        refresh(userInitiated: true)
     }
 
-    private func check(_ trigger: Trigger) {
+    private func check(_ trigger: Trigger, userInitiated: Bool = false) {
         guard trigger == .wake || !output.isSleeping else { return }
+        let prompt = welcome.mayPrompt(onWake: trigger == .wake, userInitiated: userInitiated)
         let start = ContinuousClock.now
         pending?.cancel()
+        pendingBoundary = trigger.boundary
         if trigger == .wake {
             // Clamp the next player event's one-second lookback to this wake.
             lastEvent = Date()
@@ -175,7 +191,7 @@ final class MusicMonitor {
             log.info("Starting Music checks, player event=\(trigger.boundary != nil), wake=\(trigger == .wake)")
             @MainActor func checkAccess() async -> MusicAccess {
                 guard output.readMusicDirectly else { return .notChecked }
-                let access = await reader.requestAccess(to: pid, prompt: trigger != .wake)
+                let access = await reader.requestAccess(to: pid, prompt: prompt)
                 guard !Task.isCancelled, !music.isTerminated else { return .notChecked }
                 output.musicAccess = access
                 return access

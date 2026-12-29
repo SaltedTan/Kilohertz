@@ -49,6 +49,10 @@ Only a fresh rate from a playing track can trigger a switch on wake. Kilohertz i
 
 ## Privacy and permissions
 
+The development build shows a welcome window once per Mac user account, including on the first launch after upgrading from Beta 4. Your settings carry over. To see the guide again, choose **Settings → Welcome to Kilohertz…** in the menu bar.
+
+While the first welcome window is open, automatic checks can use existing Music access and fresh playback reports. They won’t bring up a permission alert. **Continue** lets Kilohertz ask macOS for access if Music is open and a direct reading is needed. Closing the window skips that request. A later playback event, app launch or manual check can still prompt you. To use playback reports alone, turn off **Settings → Read Current Track from Music**.
+
 Kilohertz uses macOS Automation to read Music’s playback state and sample rate. When checking for a temporary rate, it can also read the playback position and track duration without storing either value. It listens for track changes and can read recent Core Media reports from the local unified log. It does not send telemetry or keep a listening history. Settings stored on this Mac include the selected device identifier and the path of any script you choose.
 
 **Monitor Only** suppresses writes and post-switch scripts. It can still query Music. To skip Automation as well, quit Kilohertz and run `make monitor` from a source checkout. The separate [playback test tool](Testing.md) takes control of Music only when you run a live test.

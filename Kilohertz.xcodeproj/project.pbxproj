@@ -17,6 +17,7 @@
 		986C9E88ECBFAE1B0849AF21 /* CoreAudioOutput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 986C9E88ECBFAE1B0849AF20 /* CoreAudioOutput.swift */; };
 		1234F510281E9520007EC9F5 /* MusicMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1234F50F281E9520007EC9F5 /* MusicMonitor.swift */; };
 		1254A79C2813FB9400241107 /* Defaults.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1254A79B2813FB9400241107 /* Defaults.swift */; };
+		ECC8E22B65DC4AF50CA18361 /* WelcomeSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECC8E22B65DC4AF50CA18360 /* WelcomeSession.swift */; };
 		1272AA98280DBB4900FD72BA /* KilohertzApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1272AA97280DBB4900FD72BA /* KilohertzApp.swift */; };
 		1272AA9A280DBB4900FD72BA /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1272AA99280DBB4900FD72BA /* ContentView.swift */; };
 		1272AA9C280DBB4B00FD72BA /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1272AA9B280DBB4B00FD72BA /* Assets.xcassets */; };
@@ -30,6 +31,7 @@
 		BF0C90CA2B20C163002F99C9 /* ScriptableApplicationCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF0C90C92B20C163002F99C9 /* ScriptableApplicationCommand.swift */; };
 		BF342D802E0947890032F398 /* SampleRateLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF342D7F2E0947890032F398 /* SampleRateLabel.swift */; };
 		BF342D822E0948730032F398 /* MenuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF342D812E0948730032F398 /* MenuView.swift */; };
+		ECC8E22B65DC4AF50CA18363 /* WelcomeWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECC8E22B65DC4AF50CA18362 /* WelcomeWindow.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -42,6 +44,7 @@
 		986C9E88ECBFAE1B0849AF20 /* CoreAudioOutput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreAudioOutput.swift; sourceTree = "<group>"; };
 		1234F50F281E9520007EC9F5 /* MusicMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicMonitor.swift; sourceTree = "<group>"; };
 		1254A79B2813FB9400241107 /* Defaults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Defaults.swift; path = Logic/Defaults.swift; sourceTree = "<group>"; };
+		ECC8E22B65DC4AF50CA18360 /* WelcomeSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WelcomeSession.swift; path = Logic/WelcomeSession.swift; sourceTree = "<group>"; };
 		1254A79D2814024300241107 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		1272AA94280DBB4900FD72BA /* Kilohertz.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Kilohertz.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1272AA97280DBB4900FD72BA /* KilohertzApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KilohertzApp.swift; sourceTree = "<group>"; };
@@ -58,6 +61,7 @@
 		BF0C90C92B20C163002F99C9 /* ScriptableApplicationCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptableApplicationCommand.swift; sourceTree = "<group>"; };
 		BF342D7F2E0947890032F398 /* SampleRateLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleRateLabel.swift; sourceTree = "<group>"; };
 		BF342D812E0948730032F398 /* MenuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuView.swift; sourceTree = "<group>"; };
+		ECC8E22B65DC4AF50CA18362 /* WelcomeWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeWindow.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -105,6 +109,7 @@
 				12AFF5C02811AD40001CC6ED /* AppDelegate.swift */,
 				1272AA97280DBB4900FD72BA /* KilohertzApp.swift */,
 				BF342D812E0948730032F398 /* MenuView.swift */,
+				ECC8E22B65DC4AF50CA18362 /* WelcomeWindow.swift */,
 				BF342D7F2E0947890032F398 /* SampleRateLabel.swift */,
 				1272AA99280DBB4900FD72BA /* ContentView.swift */,
 				1272AA9B280DBB4B00FD72BA /* Assets.xcassets */,
@@ -119,6 +124,7 @@
 				53ACC05EFB80420D94FDC300 /* MenuStatus.swift */,
 				986C9E88ECBFAE1B0849AF20 /* CoreAudioOutput.swift */,
 				1254A79B2813FB9400241107 /* Defaults.swift */,
+				ECC8E22B65DC4AF50CA18360 /* WelcomeSession.swift */,
 				1234F50F281E9520007EC9F5 /* MusicMonitor.swift */,
 				127C972C281FCF000087313B /* AppVersion.swift */,
 				BF0C90C92B20C163002F99C9 /* ScriptableApplicationCommand.swift */,
@@ -218,7 +224,9 @@
 				12AFF5C12811AD40001CC6ED /* AppDelegate.swift in Sources */,
 				BF0C90CA2B20C163002F99C9 /* ScriptableApplicationCommand.swift in Sources */,
 				1254A79C2813FB9400241107 /* Defaults.swift in Sources */,
+				ECC8E22B65DC4AF50CA18361 /* WelcomeSession.swift in Sources */,
 				BF342D822E0948730032F398 /* MenuView.swift in Sources */,
+				ECC8E22B65DC4AF50CA18363 /* WelcomeWindow.swift in Sources */,
 				1221F3FB280F1EEF003E8B77 /* OutputDevices.swift in Sources */,
 				B689C5492DF98DD8BC35A879 /* Diagnostics.swift in Sources */,
 				53ACC05EFB80420D94FDC301 /* MenuStatus.swift in Sources */,

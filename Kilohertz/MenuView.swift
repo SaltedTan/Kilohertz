@@ -9,6 +9,7 @@ struct MenuView: View {
     @ObservedObject var output: OutputDevices
     let checkTrack: () -> Void
     let readingChanged: () -> Void
+    let showWelcome: () -> Void
     @Environment(\.dismiss) private var dismiss
     @AppStorage(Preference.icon) private var icon = false
     @AppStorage(Preference.script) private var script = ""
@@ -184,6 +185,12 @@ struct MenuView: View {
                 Button("Clear Selection") { script = "" }.disabled(script.isEmpty)
             }
             Divider()
+            if !output.locked {
+                Button("Welcome to Kilohertz…") {
+                    dismiss()
+                    showWelcome()
+                }
+            }
             Menu("About Kilohertz") {
                 Text("Kilohertz \(currentVersion) (\(currentBuild))")
                 Text("Based on LosslessSwitcher by Vincent Neo")
