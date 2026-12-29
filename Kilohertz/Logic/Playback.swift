@@ -329,9 +329,18 @@ enum OutputPlan: Equatable {
 
     static func choose(source: AudioFormat, output: AudioFormat, supported: [Int],
                        preferFamily: Bool, physicalFormats: [AudioFormat] = []) -> OutputPlan {
+        guard let target = target(for: source, supported: supported, preferFamily: preferFamily,
+                                  physicalFormats: physicalFormats) else { return .unsupported }
+        if target.matches(output) { return .unchanged }
+        return target.bits == nil ? .nominal(target.rate) : .physical(target)
+    }
+
+    // The target is also needed when a previous request has already landed.
+    static func target(for source: AudioFormat, supported: [Int], preferFamily: Bool,
+                       physicalFormats: [AudioFormat]) -> AudioFormat? {
         let rates = supported.filter { $0 > 0 }
         guard var rate = rates.min(by: { abs($0 - source.rate) < abs($1 - source.rate) }) else {
-            return .unsupported
+            return nil
         }
         if preferFamily, rate != source.rate,
            let base = [44_100, 48_000].first(where: { source.rate.isMultiple(of: $0) }),
@@ -342,10 +351,9 @@ enum OutputPlan: Equatable {
         if let bits = source.bits,
            let depth = physicalFormats.filter({ $0.rate == rate }).compactMap(\.bits)
             .filter({ $0 >= bits }).min() {
-            let target = AudioFormat(rate: rate, bits: depth)
-            return target == output ? .unchanged : .physical(target)
+            return AudioFormat(rate: rate, bits: depth)
         }
-        return rate == output.rate ? .unchanged : .nominal(rate)
+        return AudioFormat(rate: rate)
     }
 }
 
@@ -362,11 +370,11 @@ extension OutputPlan {
     // and stop immediately if the track, selected output or mode changes.
     @MainActor
     func execute(
-        allowed: () -> Bool, write: (AudioFormat) -> Bool, read: () -> AudioFormat?,
+        allowed: @MainActor () async -> Bool, write: (AudioFormat) -> Bool, read: () -> AudioFormat?,
         delays: [Duration] = [.milliseconds(100), .milliseconds(300), .milliseconds(600)],
         retryDelay: Duration? = nil
     ) async -> Result {
-        guard !Task.isCancelled, allowed() else { return .skipped }
+        guard await allowed(), !Task.isCancelled else { return .skipped }
         let target: AudioFormat
         switch self {
         case .unchanged: return .skipped
@@ -378,7 +386,7 @@ extension OutputPlan {
         if accepted {
             for delay in delays {
                 do { try await Task.sleep(for: delay) } catch { return .skipped }
-                guard !Task.isCancelled, allowed() else { return .skipped }
+                guard await allowed(), !Task.isCancelled else { return .skipped }
                 if let actual = read(), target.matches(actual) { return .verified(actual) }
             }
         }
@@ -387,7 +395,7 @@ extension OutputPlan {
         let failure: Result = accepted ? .unconfirmed : .rejected
         guard let retryDelay else { return failure }
         do { try await Task.sleep(for: retryDelay) } catch { return .skipped }
-        guard !Task.isCancelled, allowed() else { return .skipped }
+        guard await allowed(), !Task.isCancelled else { return .skipped }
         guard let actual = read() else { return failure }
         if target.matches(actual) { return accepted ? .verified(actual) : .skipped }
         return await execute(allowed: allowed, write: write, read: read, delays: delays, retryDelay: nil)

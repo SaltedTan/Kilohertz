@@ -10,6 +10,7 @@ final class SimulatedHardware: OutputHardware {
     var defaultOutputID: UInt32? = 1
     var formats: [UInt32: AudioFormat] = [1: .init(rate: 48_000), 2: .init(rate: 48_000)]
     var rates = [44_100, 48_000]
+    var containers: [AudioFormat] = []
     var rateReads = 0
     var deviceDetails: OutputDetails?
     var writes: [(OutputDevice, AudioFormat)] = []
@@ -25,7 +26,7 @@ final class SimulatedHardware: OutputHardware {
         rateReads += 1
         return rates
     }
-    func physicalFormats(for device: OutputDevice) -> [AudioFormat] { [] }
+    func physicalFormats(for device: OutputDevice) -> [AudioFormat] { containers }
     func details(for device: OutputDevice) -> OutputDetails? { deviceDetails }
 
     func write(_ format: AudioFormat, to device: OutputDevice) -> Bool {
@@ -73,12 +74,13 @@ final class ReconnectionTests: XCTestCase {
         return OutputDevices(hardware: hardware, defaults: defaults, recoveryDelays: [.zero, .zero])
     }
 
-    private func beginDelayedSpeakerSwitch() async -> (SimulatedHardware, OutputDevices) {
+    private func beginDelayedSpeakerSwitch(switchDepth: Bool = false) async -> (SimulatedHardware, OutputDevices) {
         let hardware = SimulatedHardware()
         hardware.outputs = [hardware.speakers]
         hardware.rates = [44_100, 48_000, 96_000]
         let output = makeOutput(hardware)
         output.selectedUID = nil
+        output.switchDepth = switchDepth
         let accepted = AsyncStream<Void>.makeStream()
         hardware.onWrite = { [weak hardware] in
             guard let hardware else { return }
@@ -98,11 +100,92 @@ final class ReconnectionTests: XCTestCase {
         return (hardware, output)
     }
 
+    func testPlayingConfirmsAcceptedSwitchBeforeOrAfterHardwareSettles() async throws {
+        for musicFirst in [false, true] {
+            let (hardware, output) = await beginDelayedSpeakerSwitch()
+            let original = try XCTUnwrap(output.verification)
+            let record = try XCTUnwrap(output.recentSwitches.first)
+            let actual = AudioFormat(rate: 96_000, bits: 32)
+            var verified = [AudioFormat]()
+            output.onVerified = { verified.append($0) }
+
+            // A scheduled probe saw the new rate just before Music sent Playing.
+            output.beginPlayingCheck()
+            XCTAssertNil(output.source)
+            if musicFirst { output.updateSource(.init(rate: 96_000), status: nil) }
+            hardware.formats[hardware.speakers.id] = actual
+            output.outputFormatChanged()
+            XCTAssertTrue(verified.isEmpty)
+            if !musicFirst { output.updateSource(.init(rate: 96_000), status: nil) }
+            await original.value
+            await output.verification?.value
+
+            XCTAssertEqual(hardware.writes.map(\.1.rate), [96_000])
+            XCTAssertEqual(verified, [actual])
+            XCTAssertEqual(output.recentSwitches.count, 1)
+            XCTAssertTrue(output.recentSwitches.first === record)
+            XCTAssertEqual(record.readback, actual)
+            XCTAssertTrue(record.summary.contains("verified after "))
+            XCTAssertNil(output.status)
+            XCTAssertEqual(output.actual, actual)
+        }
+    }
+
+    func testPlayingWithoutFreshRateCannotVerifyOrRetry() async throws {
+        let (hardware, output) = await beginDelayedSpeakerSwitch()
+        let original = try XCTUnwrap(output.verification)
+        output.onVerified = { _ in XCTFail("Verified without a fresh source") }
+        output.beginPlayingCheck()
+        hardware.formats[hardware.speakers.id] = .init(rate: 96_000)
+        output.outputFormatChanged()
+        await original.value
+        XCTAssertNil(output.verification)
+        XCTAssertNil(output.requested)
+        XCTAssertEqual(output.status, .checkingMusic)
+        XCTAssertTrue(output.recentSwitches[0].summary.contains("verification stopped"))
+
+        // A later matching song must not claim the expired request.
+        output.updateSource(.init(rate: 96_000), status: nil)
+        await output.verification?.value
+        XCTAssertEqual(hardware.writes.count, 1)
+    }
+
+    func testPlayingKeepsMatchingFallbackButReplansDifferentDepth() async {
+        for switchDepth in [false, true] {
+            let (hardware, output) = await beginDelayedSpeakerSwitch(switchDepth: switchDepth)
+            let physical = AudioFormat(rate: 96_000, bits: 24)
+            let landed = AudioFormat(rate: 96_000, bits: 32)
+            var verified = [AudioFormat]()
+            output.onVerified = { verified.append($0) }
+            output.beginPlayingCheck()
+            hardware.containers = [physical, landed]
+            hardware.formats[hardware.speakers.id] = landed
+            output.updateSource(.init(rate: 192_000, bits: 24), status: nil)
+            await output.verification?.value
+            XCTAssertEqual(verified, [switchDepth ? physical : landed])
+            XCTAssertEqual(hardware.writes.count, switchDepth ? 2 : 1)
+        }
+    }
+
+    func testPlayingCannotVerifyAfterDefaultChangesBeforeNotification() async throws {
+        let (hardware, output) = await beginDelayedSpeakerSwitch()
+        let original = try XCTUnwrap(output.verification)
+        output.onVerified = { _ in XCTFail("Verified the old default output") }
+        output.beginPlayingCheck()
+        output.updateSource(.init(rate: 96_000), status: nil)
+        hardware.outputs.append(hardware.dac)
+        hardware.formats = [1: .init(rate: 96_000), 2: .init(rate: 96_000)]
+        hardware.defaultOutputID = hardware.dac.id
+        await original.value
+        XCTAssertEqual(output.device, hardware.dac)
+        XCTAssertEqual(hardware.writes.count, 1)
+    }
+
     func testSkipBackWhilePreviousSpeakerWriteIsStillSettling() async {
         let (hardware, output) = await beginDelayedSpeakerSwitch()
         var verified = [Int]()
         output.onVerified = { verified.append($0.rate) }
-        output.updateSource(nil, status: .checkingMusic)
+        output.beginPlayingCheck()
         output.updateSource(.init(rate: 48_000), status: nil)
         XCTAssertEqual(hardware.writes.count, 1)
 

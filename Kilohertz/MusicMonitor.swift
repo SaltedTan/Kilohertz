@@ -141,6 +141,8 @@ final class MusicMonitor {
             // Clamp the next player event's one-second lookback to this wake.
             lastEvent = Date()
             output.setSleeping(false)
+        } else if case .playing = trigger {
+            output.beginPlayingCheck()
         } else {
             output.updateSource(nil, status: .checkingMusic)
         }
