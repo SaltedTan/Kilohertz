@@ -121,6 +121,46 @@ final class MusicQueryTests: XCTestCase {
         XCTAssertEqual(read(reply(error: -1712)), .unavailable)
     }
 
+    func testDurationOnlyMattersForAnEstablishedHighResolutionDownshift() {
+        func read(_ position: Double, duration: Descriptor? = nil, source: Int? = 96_000,
+                  confirmation: Int32 = 44_100) -> MusicReply {
+            var timeouts = [TimeInterval]()
+            let result = MusicQuery.currentTrack(pid: 1234, switchingFrom: 96_000, confirmedRate: source) { event, timeout in
+                timeouts.append(timeout)
+                switch timeouts.count {
+                case 1: return reply(playing)
+                case 2: return reply(.init(int32: 44_100))
+                case 3: return reply(.init(double: position))
+                case 4: return reply(.init(int32: confirmation))
+                default:
+                    let spec = try XCTUnwrap(event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject)))
+                    XCTAssertEqual(spec.forKeyword(AEKeyword(keyAEKeyData))?.typeCodeValue, 0x70447572) // pDur
+                    let track = try XCTUnwrap(spec.forKeyword(AEKeyword(keyAEContainer)))
+                    XCTAssertEqual(track.forKeyword(AEKeyword(keyAEKeyData))?.typeCodeValue, 0x7054726B) // pTrk
+                    return try XCTUnwrap(duration)
+                }
+            }
+            XCTAssertEqual(timeouts.count, duration != nil ? 5 : (position == 0 ? 3 : 4))
+            XCTAssertEqual(timeouts, timeouts.sorted(by: >))
+            return result
+        }
+
+        // Music 1.7.3 returns the track duration as a single-precision real.
+        let data = withUnsafeBytes(of: Float(120)) { Data($0) }
+        let duration = reply(.init(descriptorType: typeIEEE32BitFloatingPoint, data: data))
+        XCTAssertEqual(read(117, duration: duration), .nearEnd(44_100))
+        XCTAssertEqual(read(120, duration: reply(.init(double: 120))), .nearEnd(44_100))
+        XCTAssertEqual(read(116.99, duration: duration), .playing(44_100))
+        XCTAssertEqual(read(121, duration: duration), .playing(44_100))
+        XCTAssertEqual(read(119, duration: reply(.init(double: .nan))), .playing(44_100))
+        XCTAssertEqual(read(119, duration: reply(.init(string: "120"))), .playing(44_100))
+        XCTAssertEqual(read(119, duration: reply(error: -1712)), .playing(44_100))
+        XCTAssertEqual(read(119, source: nil), .playing(44_100))
+        XCTAssertEqual(read(119, source: 48_000), .playing(44_100))
+        XCTAssertEqual(read(119, confirmation: 96_000), .playing(96_000))
+        XCTAssertEqual(read(0), .provisional(44_100))
+    }
+
     func testMissingRateIsDistinctFromAnInvalidOrFailedRead() {
         func read(_ response: Descriptor) -> MusicReply {
             var calls = 0

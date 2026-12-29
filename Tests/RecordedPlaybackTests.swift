@@ -101,4 +101,47 @@ final class RecordedPlaybackTests: XCTestCase {
             XCTAssertTrue(output.recentSwitches.isEmpty)
         }
     }
+
+    func testLateDownshiftBeforeTransitionNine() async {
+        // After a seek to the last three seconds, probes at 2.8 and 4.2 s
+        // returned 44.1. The next notification arrived at 5.097 s. The rates
+        // were recorded, but the remaining time for those probes is simulated.
+        for incoming in [96_000, 44_100] {
+            var output = AudioFormat(rate: 96_000)
+            var requests = [Int]()
+            for outgoing in [true, false] {
+                var elapsed = Duration.zero
+                var reads = [Duration]()
+                await Playback.observe(
+                    since: Date(), switchDepth: false,
+                    currentTrack: {
+                        reads.append(elapsed)
+                        if !outgoing { return .playing(incoming) }
+                        return elapsed < .milliseconds(2_800) ? .playing(96_000) : .nearEnd(44_100)
+                    },
+                    latestReport: { _ in XCTFail("Unexpected fallback"); return nil },
+                    waitUntil: { offset in
+                        if outgoing && offset >= .milliseconds(5_097) { throw CancellationError() }
+                        elapsed = offset
+                    },
+                    publish: { event in
+                        guard case .format(let source) = event else { return XCTFail("Missing format") }
+                        XCTAssertEqual(elapsed, .zero)
+                        let plan = OutputPlan.choose(source: source, output: output,
+                                                     supported: [44_100, 48_000, 96_000], preferFamily: false)
+                        if case .nominal(let rate) = plan {
+                            requests.append(rate)
+                            output = AudioFormat(rate: rate)
+                        }
+                    }
+                )
+                if outgoing {
+                    XCTAssertEqual(reads.last, .milliseconds(2_800))
+                    XCTAssertTrue(requests.isEmpty)
+                }
+            }
+            XCTAssertEqual(requests, incoming == 96_000 ? [] : [44_100])
+            XCTAssertEqual(output.rate, incoming)
+        }
+    }
 }
