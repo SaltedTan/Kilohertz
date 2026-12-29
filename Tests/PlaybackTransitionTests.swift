@@ -275,6 +275,87 @@ final class PlaybackTransitionTests: XCTestCase {
         XCTAssertEqual(events, [.format(.init(rate: 48_000))])
     }
 
+    func testDownshiftAtZeroWaitsForMovementOrTheBoundedProbe() async {
+        for (movingAt, expected) in [(0, 0), (90, 150), (325, 350), (810, 850), (925, 950),
+                                     (993, 1_050), (1_090, 1_150), (1_320, 1_350), (1_420, 1_450),
+                                     (3_000, 1_600)] {
+            var elapsed = Duration.zero
+            var decisions = [Duration]()
+            await Playback.observe(
+                since: boundary, switchDepth: false,
+                currentTrack: { elapsed < .milliseconds(movingAt) ? .provisional(44_100) : .playing(44_100) },
+                latestReport: { _ in XCTFail("Unexpected fallback"); return nil },
+                waitUntil: { elapsed = $0 },
+                publish: {
+                    XCTAssertEqual($0, .format(.init(rate: 44_100)))
+                    decisions.append(elapsed)
+                }
+            )
+            XCTAssertEqual(decisions, [.milliseconds(expected)])
+        }
+    }
+
+    func testExtraChecksStopWhenTheRateSettles() async {
+        for provisional in [true, false] {
+            var elapsed = Duration.zero
+            var extra = [Duration]()
+            await Playback.observe(
+                since: boundary, switchDepth: false,
+                currentTrack: {
+                    if provisional && elapsed < .seconds(1) { return .provisional(44_100) }
+                    return .playing(44_100)
+                },
+                latestReport: { _ in XCTFail("Unexpected fallback"); return nil },
+                waitUntil: { offset in
+                    elapsed = offset
+                    if [.milliseconds(350), .milliseconds(950), .milliseconds(1_050), .milliseconds(1_150),
+                        .milliseconds(1_350), .milliseconds(1_450)].contains(offset) {
+                        extra.append(offset)
+                    }
+                },
+                publish: { _ in }
+            )
+            XCTAssertEqual(extra, provisional ? [.milliseconds(350), .milliseconds(950), .milliseconds(1_050)] : [])
+        }
+    }
+
+    func testProvisionalRateCannotOutliveTheTrackOrReplaceAMissingReading() async {
+        for skipped in [true, false] {
+            var elapsed = Duration.zero
+            var events = [Playback.Observation]()
+            await Playback.observe(
+                since: boundary, switchDepth: false,
+                currentTrack: { elapsed < .milliseconds(1_600) ? .provisional(44_100) : .unavailable },
+                latestReport: { _ in nil },
+                isCurrent: { !skipped || elapsed < .milliseconds(1_600) },
+                waitUntil: { elapsed = $0 },
+                publish: { events.append($0) }
+            )
+            XCTAssertEqual(events, skipped ? [] : [.unavailable])
+        }
+    }
+
+    func testDepthSwitchingWaitsForTheSettledRate() async {
+        let placeholder = PlaybackReport(date: boundary, message:
+            "fpfs_ReportAudioPlaybackThroughFigLog: [Rendition Lossless] [SampleRate 44100] [BitDepth 16]")
+        XCTAssertNil(Playback.resolve(.provisional(44_100), report: placeholder, since: boundary))
+
+        var elapsed = Duration.zero
+        var events = [Playback.Observation]()
+        await Playback.observe(
+            since: boundary, switchDepth: true,
+            currentTrack: { elapsed < .milliseconds(1_250) ? .provisional(44_100) : .playing(96_000) },
+            latestReport: { date in
+                XCTAssertGreaterThanOrEqual(elapsed, .milliseconds(1_250))
+                return PlaybackReport(date: date.addingTimeInterval(1.25), message:
+                    "fpfs_ReportAudioPlaybackThroughFigLog: [Rendition Lossless] [SampleRate 96000] [BitDepth 24]")
+            },
+            waitUntil: { elapsed = $0 },
+            publish: { events.append($0) }
+        )
+        XCTAssertEqual(events, [.format(.init(rate: 96_000, bits: 24))])
+    }
+
     func testNewEventInvalidatesInFlightRecheck() async {
         var events = [Playback.Observation]()
         var current = true

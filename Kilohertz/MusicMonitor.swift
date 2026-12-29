@@ -25,8 +25,8 @@ private actor MusicReader {
         }
     }
 
-    func currentTrack(pid: pid_t) -> MusicReply {
-        MusicQuery.currentTrack(pid: pid)
+    func currentTrack(pid: pid_t, switchingFrom outputRate: Int?) -> MusicReply {
+        MusicQuery.currentTrack(pid: pid, switchingFrom: outputRate)
     }
 }
 
@@ -141,7 +141,8 @@ final class MusicMonitor {
                 },
                 currentTrack: {
                     guard output.readMusicDirectly else { return .unavailable }
-                    let reply = await reader.currentTrack(pid: pid)
+                    let outputRate = since != nil && !output.isMonitoring ? output.actual?.rate : nil
+                    let reply = await reader.currentTrack(pid: pid, switchingFrom: outputRate)
                     log.info("Music reply \(String(describing: reply), privacy: .public), output=\(output.actual?.rate ?? 0) Hz")
                     return reply
                 },

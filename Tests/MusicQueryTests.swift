@@ -58,6 +58,69 @@ final class MusicQueryTests: XCTestCase {
         }
     }
 
+    func testOnlyChecksPositionForPotentialHighResolutionDownshift() {
+        let cases: [(Int?, Int32)] = [(nil, 44_100), (44_100, 44_100), (48_000, 44_100),
+                                     (44_100, 48_000), (96_000, 48_000), (96_000, 96_000)]
+        for (output, rate) in cases {
+            var calls = 0
+            let result = MusicQuery.currentTrack(pid: 1234, switchingFrom: output) { _, _ in
+                calls += 1
+                return calls == 1 ? reply(playing) : reply(.init(int32: rate))
+            }
+            XCTAssertEqual(result, .playing(Int(rate)))
+            XCTAssertEqual(calls, 2)
+        }
+    }
+
+    func testOnlyAnExplicitZeroPositionMakesTheDownshiftProvisional() {
+        func read(_ position: Descriptor) -> MusicReply {
+            var calls = 0
+            let result = MusicQuery.currentTrack(pid: 1234, switchingFrom: 96_000) { event, _ in
+                calls += 1
+                if calls == 1 { return reply(playing) }
+                if calls == 2 { return reply(.init(int32: 44_100)) }
+                let spec = try XCTUnwrap(event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject)))
+                XCTAssertEqual(spec.forKeyword(AEKeyword(keyAEKeyData))?.typeCodeValue, 0x70506F73) // pPos
+                XCTAssertEqual(spec.forKeyword(AEKeyword(keyAEContainer))?.descriptorType, DescType(typeNull))
+                return position
+            }
+            XCTAssertEqual(calls, 3)
+            return result
+        }
+        // Music 1.7.3 returns a single-precision position.
+        let start = Descriptor(descriptorType: typeIEEE32BitFloatingPoint, data: Data(count: 4))
+        XCTAssertEqual(read(reply(start)), .provisional(44_100))
+        XCTAssertEqual(read(reply(.init(double: 0))), .provisional(44_100))
+        XCTAssertEqual(read(reply(.init(double: -1))), .playing(44_100))
+        XCTAssertEqual(read(reply(.init(string: "0"))), .playing(44_100))
+        XCTAssertEqual(read(reply(.init(descriptorType: typeIEEE32BitFloatingPoint, data: Data()))), .playing(44_100))
+        XCTAssertEqual(read(reply(error: -1712)), .playing(44_100))
+    }
+
+    func testPositionAdvanceUsesANewRateReadWithinTheSameDeadline() {
+        func read(_ confirmation: Descriptor) -> MusicReply {
+            var timeouts = [TimeInterval]()
+            let result = MusicQuery.currentTrack(pid: 1234, switchingFrom: 96_000) { event, timeout in
+                timeouts.append(timeout)
+                switch timeouts.count {
+                case 1: return reply(playing)
+                case 2: return reply(.init(int32: 44_100))
+                case 3: return reply(.init(double: 0.026))
+                default:
+                    let spec = try XCTUnwrap(event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject)))
+                    XCTAssertEqual(spec.forKeyword(AEKeyword(keyAEKeyData))?.typeCodeValue, 0x70535274) // pSRt
+                    return confirmation
+                }
+            }
+            XCTAssertEqual(timeouts.count, 4)
+            XCTAssertEqual(timeouts, timeouts.sorted(by: >))
+            return result
+        }
+        XCTAssertEqual(read(reply(.init(int32: 44_100))), .playing(44_100))
+        XCTAssertEqual(read(reply(.init(int32: 96_000))), .playing(96_000))
+        XCTAssertEqual(read(reply(error: -1712)), .unavailable)
+    }
+
     func testMissingRateIsDistinctFromAnInvalidOrFailedRead() {
         func read(_ response: Descriptor) -> MusicReply {
             var calls = 0

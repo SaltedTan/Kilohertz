@@ -21,6 +21,7 @@ enum MusicQuery {
 
     static func currentTrack(
         pid: pid_t,
+        switchingFrom outputRate: Int? = nil,
         send: (Descriptor, TimeInterval) throws -> Descriptor = { event, timeout in
             try event.sendEvent(options: [.waitForReply, .neverInteract], timeout: timeout)
         }
@@ -48,11 +49,26 @@ enum MusicQuery {
               state.descriptorType == typeEnumerated, state.data.count == MemoryLayout<OSType>.size
         else { return .unavailable }
         guard state.enumCodeValue == code("kPSP") else { return .idle }
-        guard let track = property("pTrk"), let sampleRate = property("pSRt", of: track),
-              let value = read(sampleRate) else { return .unavailable }
-        if value.descriptorType == typeType, value.typeCodeValue == code("msng") { return .playing(nil) }
-        guard value.descriptorType == typeSInt32, value.data.count == MemoryLayout<Int32>.size
-        else { return .unavailable }
-        return MusicReply(sampleRate: Int(value.int32Value))
+        guard let track = property("pTrk"), let sampleRate = property("pSRt", of: track) else { return .unavailable }
+        func readRate() -> MusicReply {
+            guard let value = read(sampleRate) else { return .unavailable }
+            if value.descriptorType == typeType, value.typeCodeValue == code("msng") { return .playing(nil) }
+            guard value.descriptorType == typeSInt32, value.data.count == MemoryLayout<Int32>.size
+            else { return .unavailable }
+            return MusicReply(sampleRate: Int(value.int32Value))
+        }
+
+        let first = readRate()
+        // Music can report 44.1 kHz for a high-resolution stream before playback
+        // starts. Only ask for the position on that potential downshift.
+        guard let outputRate, outputRate > 48_000, first == .playing(44_100),
+              let position = property("pPos"), let seconds = read(position),
+              (seconds.descriptorType == typeIEEE32BitFloatingPoint && seconds.data.count == MemoryLayout<Float>.size ||
+               seconds.descriptorType == typeIEEE64BitFloatingPoint && seconds.data.count == MemoryLayout<Double>.size),
+              seconds.doubleValue.isFinite, seconds.doubleValue >= 0 else { return first }
+        if seconds.doubleValue == 0 { return .provisional(44_100) }
+        // Playback may have started between the two reads. Confirm the rate
+        // after observing progress, still within the original query deadline.
+        return readRate()
     }
 }
