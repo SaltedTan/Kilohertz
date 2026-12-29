@@ -4,6 +4,8 @@
 
 - On wake, Kilohertz checks the selected output and waits for a fresh sample rate from Music before switching. It discards the rate from before sleep. If Music stays paused, press **Play** when you’re ready.
 - If a DAC you selected by name takes time to reconnect, Kilohertz keeps it selected and leaves the speakers alone. See [sleep and wake](docs/Switching.md#sleep-and-wake).
+- Fixed a timing issue that could leave a successful switch marked “verification stopped” in **Copy Diagnostics** and skip the post-switch script.
+- In [100 automatic transitions on MacBook Pro speakers](docs/releases/v0.3.0-beta.4.md#automatic-track-changes), Kilohertz verified all 66 rate changes without repeating a request. The output stayed steady for all 34 transitions between 96 kHz songs.
 - Contributors can run [`make test-wake`](docs/Testing.md#check-sleep-and-wake-recovery) to check a real sleep cycle. The runner reports automatic and manual resumption separately.
 
 Quit the previous version before upgrading. Settings carry over from earlier 0.3.0 betas. See the [installation instructions](README.md#installation) for this locally signed, unnotarized beta.

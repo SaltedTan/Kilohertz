@@ -16,9 +16,11 @@ If no notification arrives, Kilohertz asks Music again after 3.5 seconds, even i
 
 Missing or invalid timing information skips the corresponding check. **Check Current Track**, **Monitor Only** and changes between 44.1 and 48 kHz skip both timing checks.
 
-If Core Audio rejects a request or the new format does not take effect, Kilohertz waits 700 ms and reads the output again. It retries once if the same device still needs the change. Pausing, changing tracks, selecting another output or enabling Monitor Only cancels pending work.
+If Core Audio rejects a request or the new format does not take effect, Kilohertz waits 700 ms and reads the output again. It retries once if the same device still needs the change. Pausing, selecting another output or enabling Monitor Only cancels pending work.
 
-Core Audio can finish a change it already accepted after you skip a track. Kilohertz allows up to one second from that request for the hardware to settle, then checks the latest track against the actual output again. It leaves unrelated manual changes alone.
+Sometimes a scheduled check detects the next song’s rate just before Music announces the song. If Core Audio has already accepted the change, Kilohertz gives Music up to one second from that request to confirm the target. It postpones both verification and retries while it waits. If the fresh reading calls for the same output format on the same device, Kilohertz continues the original check. A matching hardware readback completes one entry in **Copy Diagnostics** and runs the optional post-switch script once.
+
+If the new song needs a different format, Kilohertz stops the old verification. Core Audio can still finish a change it already accepted. Kilohertz allows the hardware the remainder of that same second to settle, then checks the latest track against the actual output again. It leaves unrelated manual changes alone.
 
 ## Sleep and wake
 
