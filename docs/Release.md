@@ -24,17 +24,18 @@ The package target verifies the extracted app’s signature, architectures, Auto
 
 From the repository root, use the tested ZIP, its original build commit and the source revision intended for the release. Write the release notes in `docs/releases/<tag>.md` before exporting the source tree.
 
-| Release | Build | Build commit | Tested macOS ZIP SHA-256 |
+| Release | Build | Build commit | macOS ZIP SHA-256 |
 | --- | --- | --- | --- |
+| [0.3.0 Beta 5](releases/v0.3.0-beta.5.md) | 16 | `08dd308` | `e2d214b8955078102fc370c6407070b54a27162bd3e5635219afdc7063f31665` |
 | [0.3.0 Beta 4](releases/v0.3.0-beta.4.md) | 15 | `40a6145` | `f83d5c2f09f8e48cbf66c7b9ba29b8338266435764e5285d16ea0d6cbeaaa791` |
 | [0.3.0 Beta 3](releases/v0.3.0-beta.3.md) | 14 | `51c4d27` | `ace7c546592c1572192f42bab1531c6ab4592772086a6380ba70b801d240c9e8` |
 | [0.3.0 Beta 2](releases/v0.3.0-beta.2.md) | 13 | `e608724` | `1d1c0695f51d2364f882e03c718448826762a51fae5befedf3596562219aba66` |
 | [0.3.0 Beta 1](releases/v0.3.0-beta.1.md) | 12 | `fe89151` | `93578dc3c667589ac4a58630825b5b2697dd67563b4fe7a2e8e935b2934c64aa` |
 
 ```sh
-Tools/PrepareBeta.sh v0.3.0-beta.4 \
-  dist/0.3.0-15/Kilohertz-0.3.0-15-local.zip 40a6145 HEAD
-(cd dist/v0.3.0-beta.4/assets && shasum -a 256 -c *.sha256)
+Tools/PrepareBeta.sh v0.3.0-beta.5 \
+  dist/0.3.0-16/Kilohertz-0.3.0-16-local.zip 08dd308 HEAD
+(cd dist/v0.3.0-beta.5/assets && shasum -a 256 -c *.sha256)
 ```
 
 The final argument defaults to `HEAD`. Local edits are included only if the supplied Git tree contains them. The script rejects changes to the app inputs since the tested build. It copies the verified app ZIP unchanged, exports the project from the requested tree and includes both libraries’ sources and licenses from the pinned Xcode checkouts in `.build/xcode/SourcePackages/checkouts`. Those checkouts are populated by the app build. The source ZIP’s `Dependencies` folder is for reference. Xcode resolves the original pins when rebuilding.
