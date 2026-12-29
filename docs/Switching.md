@@ -20,6 +20,14 @@ If Core Audio rejects a request or the new format does not take effect, Kilohert
 
 Core Audio can finish a change it already accepted after you skip a track. Kilohertz allows up to one second from that request for the hardware to settle, then checks the latest track against the actual output again. It leaves unrelated manual changes alone.
 
+## Sleep and wake
+
+In the development build, Kilohertz cancels pending checks, retries and verification when the Mac goes to sleep. On wake it forgets the previous song’s rate and looks up the current system default or the device you selected. A disconnected DAC stays selected even if it returns with a different Core Audio device number. Kilohertz leaves the speakers alone while it waits for that DAC.
+
+Kilohertz looks for a running copy of Music for up to 2.8 seconds. It never launches Music or asks for new Automation permission on wake. If Music takes time to resume, Kilohertz makes up to five direct checks with 5.6 seconds of waiting in total. A pause, a new track, quitting Music or another sleep cancels the checks.
+
+Only a fresh rate from a playing track can trigger a switch on wake. Kilohertz ignores playback reports from before sleep. With **Read Current Track from Music** off, it waits for a new playback event. If the output takes longer to return, a new song can start another device search.
+
 ## Privacy and permissions
 
 Kilohertz uses macOS Automation to read Music’s playback state and sample rate. When checking for a temporary rate, it can also read the playback position and track duration without storing either value. It listens for track changes and can read recent Core Media reports from the local unified log. It does not send telemetry or keep a listening history. Settings stored on this Mac include the selected device identifier and the path of any script you choose.

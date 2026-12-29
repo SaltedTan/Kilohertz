@@ -10,11 +10,11 @@ private let log = Logger(subsystem: "io.github.saltedtan.kilohertz", category: "
 private actor MusicReader {
     // macOS can wait indefinitely for the user. Keep that wait off the main
     // thread and outside the short timeout for actual Music queries.
-    func requestAccess(to pid: pid_t) -> MusicAccess {
+    func requestAccess(to pid: pid_t, prompt: Bool) -> MusicAccess {
         guard !Task.isCancelled else { return .notChecked }
         let target = NSAppleEventDescriptor(processIdentifier: pid)
         let status = AEDeterminePermissionToAutomateTarget(
-            target.aeDesc, AEEventClass(kAECoreSuite), AEEventID(kAEGetData), true
+            target.aeDesc, AEEventClass(kAECoreSuite), AEEventID(kAEGetData), prompt
         )
         log.info("Music Automation status=\(status)")
         switch status {
@@ -40,6 +40,17 @@ private actor ReportReader {
 
 @MainActor
 final class MusicMonitor {
+    private enum Trigger: Equatable {
+        case snapshot
+        case wake
+        case playing(since: Date)
+
+        var boundary: Date? {
+            if case .playing(let since) = self { return since }
+            return nil
+        }
+    }
+
     private let reader = MusicReader()
     private let reports = ReportReader()
     private let applications = MusicApplicationLookup<NSRunningApplication>()
@@ -83,12 +94,26 @@ final class MusicMonitor {
                     }
                 }.store(in: &subscriptions)
         }
-        workspace.publisher(for: NSWorkspace.didWakeNotification).receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.refresh() }.store(in: &subscriptions)
+        // Finish cancelling work before the sleep notification returns. An
+        // asynchronous dispatch could leave overdue timers queued ahead of it.
+        for event in [NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification] {
+            let token = workspace.addObserver(forName: event, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    if event == NSWorkspace.willSleepNotification {
+                        self?.pending?.cancel()
+                        self?.output.setSleeping(true)
+                    } else {
+                        self?.check(.wake)
+                    }
+                }
+            }
+            AnyCancellable { workspace.removeObserver(token) }.store(in: &subscriptions)
+        }
         refresh()
     }
 
     private func playerEvent(playing: Bool) {
+        guard !output.isSleeping else { return }
         log.info("Player event, playing=\(playing)")
         let now = Date()
         let previous = lastEvent
@@ -101,19 +126,30 @@ final class MusicMonitor {
         // Core Media can report playback just before the player notification.
         // Don't reach across a rapid skip to borrow an earlier format.
         let start = now.addingTimeInterval(-1.0)
-        refresh(since: max(previous ?? start, start))
+        check(.playing(since: max(previous ?? start, start)))
     }
 
-    func refresh(since: Date? = nil) {
+    func refresh() {
+        check(.snapshot)
+    }
+
+    private func check(_ trigger: Trigger) {
+        guard trigger == .wake || !output.isSleeping else { return }
         let start = ContinuousClock.now
         pending?.cancel()
-        output.updateSource(nil, status: .checkingMusic)
+        if trigger == .wake {
+            // Clamp the next player event's one-second lookback to this wake.
+            lastEvent = Date()
+            output.setSleeping(false)
+        } else {
+            output.updateSource(nil, status: .checkingMusic)
+        }
         pending = Task { [applications, output, reader, reports] in
             let instance = await applications.resolve(
-                playing: since != nil, isRunning: { !$0.isTerminated },
+                retryIfMissing: trigger != .snapshot, isRunning: { !$0.isTerminated },
                 find: { Self.musicApplication },
                 wait: { delay in
-                    log.info("Music lookup missed during playback, retrying")
+                    log.info("Music lookup missed, retrying")
                     try await Task.sleep(for: delay)
                 }
             )
@@ -129,35 +165,26 @@ final class MusicMonitor {
                 options: .userInitiatedAllowingIdleSystemSleep, reason: "Match Music playback to the selected output"
             )
             defer { ProcessInfo.processInfo.endActivity(activity) }
-            log.info("Starting Music checks, player event=\(since != nil)")
-            await Playback.observe(
-                since: since, switchDepth: output.switchDepth,
-                requestAccess: {
-                    guard output.readMusicDirectly else { return false }
-                    let access = await reader.requestAccess(to: pid)
-                    guard !Task.isCancelled, !music.isTerminated else { return false }
-                    output.musicAccess = access
-                    return access == .allowed
-                },
-                currentTrack: {
-                    guard output.readMusicDirectly else { return .unavailable }
-                    let outputRate = since != nil && !output.isMonitoring ? output.actual?.rate : nil
-                    let reply = await reader.currentTrack(pid: pid, switchingFrom: outputRate,
-                                                          confirmedRate: output.source?.rate)
-                    log.info("Music reply \(String(describing: reply), privacy: .public), output=\(output.actual?.rate ?? 0) Hz")
-                    return reply
-                },
-                latestReport: { boundary in
-                    let report = await reports.latestReport(pid: pid, since: boundary)
-                    log.info("Playback report=\(report?.format?.rate ?? 0) Hz")
-                    return report
-                },
-                // Track this instance for the whole transition. A new launch or
-                // player event cancels the task, even if a PID is reused.
-                isCurrent: { !music.isTerminated }
-            ) { observation in
+            log.info("Starting Music checks, player event=\(trigger.boundary != nil), wake=\(trigger == .wake)")
+            @MainActor func checkAccess() async -> MusicAccess {
+                guard output.readMusicDirectly else { return .notChecked }
+                let access = await reader.requestAccess(to: pid, prompt: trigger != .wake)
+                guard !Task.isCancelled, !music.isTerminated else { return .notChecked }
+                output.musicAccess = access
+                return access
+            }
+            @MainActor func currentTrack() async -> MusicReply {
+                guard output.readMusicDirectly else { return .unavailable }
+                let outputRate = trigger != .snapshot && !output.isMonitoring ? output.actual?.rate : nil
+                let reply = await reader.currentTrack(pid: pid, switchingFrom: outputRate,
+                                                      confirmedRate: output.source?.rate)
+                log.info("Music reply \(String(describing: reply), privacy: .public), output=\(output.actual?.rate ?? 0) Hz")
+                return reply
+            }
+            @MainActor func publish(_ observation: Playback.Observation) {
                 switch observation {
                 case .format(let format):
+                    if trigger == .wake { output.reloadDevices() }
                     let elapsed = Int(start.duration(to: .now) / .milliseconds(1))
                     log.info("Applying Music rate=\(format.rate) Hz after \(elapsed) ms")
                     output.updateSource(format, status: nil, detectionMS: elapsed)
@@ -165,6 +192,26 @@ final class MusicMonitor {
                 case .unavailable:
                     output.updateSource(nil, status: output.readMusicDirectly ? .rateUnavailable : .waitingForReport)
                 }
+            }
+            // Track this instance for the whole transition. A new launch or
+            // player event cancels the task, even if a PID is reused.
+            if trigger == .wake {
+                await Playback.observeAfterWake(
+                    checkAccess: checkAccess, currentTrack: currentTrack,
+                    isCurrent: { !music.isTerminated }, publish: publish
+                )
+            } else {
+                await Playback.observe(
+                    since: trigger.boundary, switchDepth: output.switchDepth,
+                    requestAccess: { await checkAccess() == .allowed },
+                    currentTrack: currentTrack,
+                    latestReport: { boundary in
+                        let report = await reports.latestReport(pid: pid, since: boundary)
+                        log.info("Playback report=\(report?.format?.rate ?? 0) Hz")
+                        return report
+                    },
+                    isCurrent: { !music.isTerminated }, publish: publish
+                )
             }
             log.info("Finished Music checks, cancelled=\(Task.isCancelled), terminated=\(music.isTerminated)")
         }

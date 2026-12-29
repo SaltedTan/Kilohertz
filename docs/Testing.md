@@ -39,6 +39,17 @@ Use a Mac or account where Kilohertz has yet to request Music access. Open Music
 3. A pass means the speakers reach the correct rate on every transition without **Check Current Track**. The log should show one verified switch per rate change. A pause and resume at the same rate should cause no extra write.
 4. Separately, skip twice in quick succession and pause during a switch. Resume and confirm the speakers follow the final track even if an earlier change was still in progress.
 
+## Check sleep and wake recovery
+
+Run `swift test --filter WakeRecoveryTests` for the offline checks. They simulate delays in Music and Core Audio, a changed default output, and a selected DAC returning with a new device number. They leave the Mac awake.
+
+For a real sleep test, use the development build on a Mac you can put to sleep. Quit other copies first. Disable post-switch scripts and use **System Default** with **Read Current Track from Music** on.
+
+1. Play a known track and confirm the output rate in Audio MIDI Setup. Choose **Apple menu → Sleep**, then wake the Mac. If Music resumes, the output should match the playing track without **Check Current Track**. An output that already matches should get no new request in **Copy Diagnostics**.
+2. Repeat with Music paused, then with Music closed. Kilohertz should leave playback and the output alone. Start a song at a different supported rate and confirm that switching resumes.
+3. Repeat in **Monitor Only**. The menu should show the current output and leave its rate unchanged.
+4. If you have a DAC, select it by name, sleep the Mac and disconnect the DAC. Wake the Mac and resume playback with **Monitor Only** off. The speakers should stay at their existing rate. Reconnect the DAC and check that only the DAC follows the playing track.
+
 ## Automate playback on the built-in speakers
 
 For a quick offline check, run `make test-replay`. It uses 28 recorded transitions from build 9 to check the first rate decision and the runner’s timing calculations. The 408 ms median comes from that recording. Two more tests cover temporary 44.1 kHz readings during buffering and near the end of a 96 kHz song. The latter uses the rate sequence from transition 9 of a 100-transition speaker test and simulates the remaining playback time, which wasn’t recorded. All replays run as part of `make test` and need no running apps or permissions.
