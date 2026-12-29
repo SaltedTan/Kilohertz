@@ -67,4 +67,38 @@ final class RecordedPlaybackTests: XCTestCase {
         XCTAssertEqual(median(timings), 408)
         print("Build 9 recording, \(records.count) transitions, \(timings.count) changes, median \(try XCTUnwrap(median(timings))) ms")
     }
+
+    func testBufferedHiResTrackKeepsSpeakersAt96kHz() async {
+        // Build 13 saw 44.1 at the first four probes and 96 at 1.25 s.
+        // A repeat run also stayed at position zero through the 1.25 s probe.
+        for (ready, expected) in [(1_087, 1_150), (1_250, 1_250), (1_600, 1_600)] {
+            let hardware = SimulatedHardware()
+            hardware.outputs = [hardware.speakers]
+            hardware.rates = [44_100, 48_000, 96_000]
+            hardware.formats[hardware.speakers.id] = .init(rate: 96_000)
+            let suite = "KilohertzTests.\(UUID())"
+            let defaults = UserDefaults(suiteName: suite)!
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let output = OutputDevices(hardware: hardware, defaults: defaults)
+            var elapsed = Duration.zero
+            var decisions = [Duration]()
+            await Playback.observe(
+                since: Date(), switchDepth: false,
+                currentTrack: { elapsed < .milliseconds(ready) ? .provisional(44_100) : .playing(96_000) },
+                latestReport: { _ in XCTFail("Direct rate was available"); return nil },
+                waitUntil: { elapsed = $0 },
+                publish: { event in
+                    guard case .format(let format) = event else { return XCTFail("Missing format") }
+                    decisions.append(elapsed)
+                    output.updateSource(format, status: nil)
+                }
+            )
+            await output.verification?.value
+            XCTAssertEqual(decisions, [.milliseconds(expected)])
+            XCTAssertEqual(output.source?.rate, 96_000)
+            XCTAssertEqual(output.actual?.rate, 96_000)
+            XCTAssertTrue(hardware.writes.isEmpty)
+            XCTAssertTrue(output.recentSwitches.isEmpty)
+        }
+    }
 }

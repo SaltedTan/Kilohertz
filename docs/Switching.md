@@ -4,7 +4,13 @@ Kilohertz remembers the running Music instance across track changes. macOS can t
 
 Kilohertz queries Music as soon as it receives a playback notification. Music can still report the previous song’s rate while the next stream buffers. It can also start in stereo and switch to lossless several seconds later without another notification. Kilohertz checks frequently during the first second, then less often for up to 24 seconds. Identical readings leave ongoing hardware verification alone. Each new player event cancels the previous checks. Decoder setup and preloading messages are ignored.
 
-Starting with 0.3.0 Beta 2, Kilohertz sends Apple Events directly to the running Music process. It checks player state first and requests the current track’s sample rate only while Music is playing. The two reads share a two-second timeout that begins after the Automation permission check. Even a valid rate can belong to the previous stream, so Kilohertz rechecks at 150 ms and 1.25 seconds in addition to its regular checks.
+Starting with 0.3.0 Beta 2, Kilohertz sends Apple Events directly to the running Music process. It checks player state first and requests the current track’s sample rate only while Music is playing. The reads share a two-second timeout that begins after the Automation permission check. Even a valid rate can belong to the previous stream, so Kilohertz rechecks at 150 ms and 1.25 seconds in addition to its regular checks.
+
+In builds after Beta 2, Kilohertz checks playback position when Music reports 44.1 kHz at a track change and the output is above 48 kHz. Music can report 44.1 kHz at position zero while a second 96 kHz song loads. Kilohertz leaves the output alone while that reading is uncertain.
+
+If Music still reports 44.1 kHz at position zero after 850 ms, Kilohertz checks every 100 ms through 1.45 seconds. As soon as playback advances, it reads the rate again in case Music changed formats between queries. A different rate ends the wait immediately. At the scheduled 1.6-second check, Kilohertz accepts a fresh rate even if the position is still zero. A genuine drop to 44.1 kHz can take longer in this case, and streams that buffer longer can still cause an extra switch.
+
+If position is unavailable, Kilohertz uses the rate directly. **Check Current Track**, **Monitor Only** and changes between 44.1 and 48 kHz skip the position check.
 
 If Core Audio rejects a request or the new format does not take effect, Kilohertz waits 700 ms and reads the output again. It retries once if the same device still needs the change. Pausing, changing tracks, selecting another output or enabling Monitor Only cancels pending work.
 
@@ -12,7 +18,7 @@ Core Audio can finish a change it already accepted after you skip a track. Kiloh
 
 ## Privacy and permissions
 
-Kilohertz reads Music’s playback state and sample rate using macOS Automation. It also listens for track changes and can read recent Core Media reports from the local unified log. It does not send telemetry or keep a listening history. Settings stored on this Mac include the selected device identifier and the path of any script you choose.
+Kilohertz uses macOS Automation to read Music’s playback state and sample rate. When checking for buffering, it also reads the playback position without storing it. It listens for track changes and can read recent Core Media reports from the local unified log. It does not send telemetry or keep a listening history. Settings stored on this Mac include the selected device identifier and the path of any script you choose.
 
 **Monitor Only** suppresses writes and post-switch scripts. It can still query Music. To skip Automation as well, quit Kilohertz and run `make monitor` from a source checkout. The separate [playback test tool](Testing.md) takes control of Music only when you run a live test.
 

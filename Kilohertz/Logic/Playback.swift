@@ -27,11 +27,19 @@ struct AudioFormat: Equatable {
 enum MusicReply: Equatable {
     case idle
     case playing(Int?)
+    case provisional(Int) // A valid rate at position zero that may be a buffering placeholder.
     case unavailable
 
-    var hasRate: Bool {
-        if case .playing(.some) = self { return true }
+    var isProvisional: Bool {
+        if case .provisional = self { return true }
         return false
+    }
+
+    var hasRate: Bool {
+        switch self {
+        case .playing(.some), .provisional: return true
+        case .playing(nil), .idle, .unavailable: return false
+        }
     }
 
     init(sampleRate: Int) {
@@ -134,18 +142,22 @@ enum Playback {
         // Music can start in stereo and upgrade to lossless without another
         // player event. Space out the later probes, even after a valid rate.
         let initialWindow = 8_000
+        let confirmationProbe = 1_600
         // A queued track is often ready at the notification. Start its direct
         // query immediately, keeping the startup grace period for app launches.
         let offsets = since == nil ? [150, 600, 1_600] :
-            [0, 600, 850, 1_600, 2_800, 4_200, 5_900, initialWindow,
+            [0, 600, 850, confirmationProbe, 2_800, 4_200, 5_900, initialWindow,
              9_500, 12_000, 15_000, 19_000, 24_000]
         let bufferingChecks = since == nil ? [] : [350, 1_150]
+        // A stream that still reports position zero at 850 ms often starts
+        // around one second. Check more closely only until that reading settles.
+        let provisionalChecks = since == nil ? [] : [950, 1_050, 1_350, 1_450]
         // A fast reply can still describe the previous stream. Recheck valid
         // rates early and cover the gap where buffered hi-res tracks settle.
         let rateChecks = since == nil ? [] : [150, 1_250]
         await withTaskGroup(of: Check.self) { group in
             defer { group.cancelAll() }
-            var remaining = (offsets + bufferingChecks + rateChecks).sorted().makeIterator()
+            var remaining = (offsets + bufferingChecks + provisionalChecks + rateChecks).sorted().makeIterator()
             var published: AudioFormat?
             var pendingReply: MusicReply?
             var finalReply: MusicReply?
@@ -159,7 +171,8 @@ enum Playback {
             // Keep one timer and at most one log search in flight per transition.
             func scheduleNext(after reply: MusicReply) {
                 while let offset = remaining.next() {
-                    if bufferingChecks.contains(offset), reply != .playing(nil), reply != .idle { continue }
+                    if bufferingChecks.contains(offset), reply != .playing(nil), reply != .idle, !reply.isProvisional { continue }
+                    if provisionalChecks.contains(offset), !reply.isProvisional { continue }
                     if rateChecks.contains(offset), !reply.hasRate { continue }
                     group.addTask {
                         do { try await wait(.milliseconds(offset)) } catch { return .cancelled }
@@ -177,8 +190,16 @@ enum Playback {
                 switch check {
                 case .cancelled: return
                 case .readMusic(let offset):
-                    reply = canRead ? await currentTrack() : .unavailable
+                    let reading = canRead ? await currentTrack() : .unavailable
                     guard !Task.isCancelled, isCurrent() else { return }
+                    // A buffered stream can stay at position zero through the
+                    // 850 ms probe. Bound the wait with the existing 1.6 s probe.
+                    // Use only its fresh reading, never a saved rate from a skip.
+                    if case .provisional(let rate) = reading, since == nil || offset >= confirmationProbe {
+                        reply = .playing(rate)
+                    } else {
+                        reply = reading
+                    }
                     if reply == .idle, since == nil || published != nil || offset >= initialWindow {
                         publish(.idle)
                         return
@@ -188,6 +209,7 @@ enum Playback {
                     if pendingReply != nil, reply.hasRate || reply == .idle { pendingReply = reply }
                     if since != nil || reply == .playing(nil) { scheduleNext(after: reply) }
                     if reply == .idle { continue }
+                    if reply.isProvisional { continue }
                     if let since, !reply.hasRate || switchDepth {
                         // Depth switching needs one combined rate and depth decision.
                         if pendingReply == nil {
@@ -238,7 +260,7 @@ enum Playback {
             since.map { item.date >= $0 } == true ? item.format : nil
         }
         switch reply {
-        case .idle: return nil
+        case .idle, .provisional: return nil
         case .playing(let rate?):
             return AudioFormat(rate: rate, bits: fresh?.rate == rate ? fresh?.bits : nil)
         case .playing(nil), .unavailable: return fresh

@@ -41,7 +41,7 @@ Use a Mac or account where Kilohertz has yet to request Music access. Open Music
 
 ## Automate playback on the built-in speakers
 
-For a quick offline check, run `make test-replay`. It uses 28 recorded transitions from build 9 to check the current app’s first rate decision and the runner’s timing calculations. The 408 ms median comes from that recording. This check needs no running apps or permissions and is also part of `make test`.
+For a quick offline check, run `make test-replay`. It uses 28 recorded transitions from build 9 to check the first rate decision and the runner’s timing calculations. The 408 ms median comes from that recording. A separate replay covers a buffered 96 kHz stream that initially reported 44.1 kHz. It verifies that the simulated speakers stay at 96 kHz without a write. Both checks run as part of `make test` and need no running apps or permissions.
 
 The optional live tests use Music’s AppleScript interface and read the default output directly from Core Audio. They use the running Kilohertz app and require no UI automation.
 
@@ -56,6 +56,8 @@ The optional live tests use Music’s AppleScript interface and read the default
 ```
 
 Use songs at least ten seconds long, different adjacent tracks and at least two rates supported by the speakers. Verify streaming rates during playback. Music can show a different rate before the lossless stream starts.
+
+To check buffering, use two different 96 kHz songs followed by a 44.1 kHz song. Set `rates` to `[96000,96000,44100]` and run `KILOHERTZ_RUNS=2 make test-skip`. Expect the output to stay at 96 kHz through the first skip and change once on the second. Check [the app log](Switching.md#detailed-logs) for `provisional(44100)` to confirm Music actually reported a temporary rate at position zero. If the first skip has no such reading, the test covered a steady rate without reproducing the buffering case.
 
 Run these commands from the project root. When prompted, allow the app running the command to control Music. This permission is separate from Kilohertz’s own access and appears in **System Settings → Privacy & Security → Automation**.
 
