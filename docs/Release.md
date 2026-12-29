@@ -1,10 +1,10 @@
 # Preparing a Kilohertz beta
 
-The first beta uses a free ad hoc signature. Expect Gatekeeper to ask for approval on a downloaded copy. The Makefile, [preparation script](../Tools/PrepareBeta.sh) and [CI workflow](../.github/workflows/ci.yml) run locally on the build machine. None creates a tag, publishes a release or submits an app to Apple.
+The 0.3.0 betas use an ad hoc signature. Expect Gatekeeper to ask for approval on a downloaded copy. The Makefile, [preparation script](../Tools/PrepareBeta.sh) and [CI workflow](../.github/workflows/ci.yml) build and verify the archives without creating a tag, publishing a release or submitting an app to Apple.
 
 ## Verify a build
 
-Use Xcode 26 or later. Check the marketing version, build number and bundle ID in both Xcode configurations. For 0.3.0 (12) the ID is `io.github.saltedtan.kilohertz`. Keep the ID stable across upgrades.
+Use Xcode 26 or later. Check the marketing version, build number and bundle ID in both Xcode configurations. Keep the ID `io.github.saltedtan.kilohertz` stable across upgrades.
 
 For a new build, use a clean checkout and an empty output directory. Keep any previously tested archive intact. Rebuilding can change the signature and checksum.
 
@@ -22,12 +22,17 @@ The package target verifies the extracted app’s signature, architectures, Auto
 
 ## Assemble the free beta
 
-From the repository root, use the tested ZIP, its original build commit and the source revision intended for the release. For [0.3.0 Beta 1](releases/v0.3.0-beta.1.md), build 12 came from `fe89151`. The tested app ZIP has SHA-256 `93578dc3c667589ac4a58630825b5b2697dd67563b4fe7a2e8e935b2934c64aa`.
+From the repository root, use the tested ZIP, its original build commit and the source revision intended for the release. Write the release notes in `docs/releases/<tag>.md` before exporting the source tree.
+
+| Release | Build | Build commit | Tested macOS ZIP SHA-256 |
+| --- | --- | --- | --- |
+| [0.3.0 Beta 2](releases/v0.3.0-beta.2.md) | 13 | `e608724` | `1d1c0695f51d2364f882e03c718448826762a51fae5befedf3596562219aba66` |
+| [0.3.0 Beta 1](releases/v0.3.0-beta.1.md) | 12 | `fe89151` | `93578dc3c667589ac4a58630825b5b2697dd67563b4fe7a2e8e935b2934c64aa` |
 
 ```sh
-Tools/PrepareBeta.sh v0.3.0-beta.1 \
-  dist/0.3.0-12/Kilohertz-0.3.0-12-local.zip fe89151 HEAD
-(cd dist/v0.3.0-beta.1/assets && shasum -a 256 -c *.sha256)
+Tools/PrepareBeta.sh v0.3.0-beta.2 \
+  dist/0.3.0-13/Kilohertz-0.3.0-13-local.zip e608724 HEAD
+(cd dist/v0.3.0-beta.2/assets && shasum -a 256 -c *.sha256)
 ```
 
 The final argument defaults to `HEAD`. Local edits are included only if the supplied Git tree contains them. The script rejects changes to the app inputs since the tested build. It copies the verified app ZIP unchanged, exports the project from the requested tree and includes both libraries’ sources and licenses from the pinned Xcode checkouts in `.build/xcode/SourcePackages/checkouts`. Those checkouts are populated by the app build. The source ZIP’s `Dependencies` folder is for reference. Xcode resolves the original pins when rebuilding.
@@ -43,7 +48,7 @@ The script refuses to overwrite an existing candidate. Use a different output ro
 1. Confirm the intended release commit’s tree (`git rev-parse 'HEAD^{tree}'`) matches the source tree in the manifest. Extract the source ZIP and run the build and offline tests from it.
 2. Confirm that `origin/main` points to [SaltedTan/Kilohertz](https://github.com/SaltedTan/Kilohertz) and contains the tested changes. The `losslessswitcher` remote is for fetching upstream history only. Preserve the original history, attribution and GPLv3 license.
 3. Once publication is authorized, use the matching commit for the proposed tag and mark the GitHub release as a **prerelease**. Use the prepared notes and attach all four assets, including the corresponding source and build instructions. Confirm CI passes.
-4. Verify the downloads and checksums. Replace the README’s preview notice with the real release link and update the changelog.
+4. Verify the downloads and checksums. Check that the README and changelog link to the published release and that the download points to the tested ZIP.
 
 ## Optional Developer ID distribution
 

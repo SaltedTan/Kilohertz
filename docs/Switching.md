@@ -4,7 +4,7 @@ Kilohertz remembers the running Music instance across track changes. macOS can t
 
 Kilohertz queries Music as soon as it receives a playback notification. Music can still report the previous song’s rate while the next stream buffers. It can also start in stereo and switch to lossless several seconds later without another notification. Kilohertz checks frequently during the first second, then less often for up to 24 seconds. Identical readings leave ongoing hardware verification alone. Each new player event cancels the previous checks. Decoder setup and preloading messages are ignored.
 
-In builds after Beta 1, Kilohertz sends Apple Events directly to the running Music process. It checks player state first and requests the current track’s sample rate only while Music is playing. The two reads share a two-second timeout that begins after the Automation permission check. Even a valid rate can belong to the previous stream, so Kilohertz rechecks at 150 ms and 1.25 seconds in addition to its regular checks.
+Starting with 0.3.0 Beta 2, Kilohertz sends Apple Events directly to the running Music process. It checks player state first and requests the current track’s sample rate only while Music is playing. The two reads share a two-second timeout that begins after the Automation permission check. Even a valid rate can belong to the previous stream, so Kilohertz rechecks at 150 ms and 1.25 seconds in addition to its regular checks.
 
 If Core Audio rejects a request or the new format does not take effect, Kilohertz waits 700 ms and reads the output again. It retries once if the same device still needs the change. Pausing, changing tracks, selecting another output or enabling Monitor Only cancels pending work.
 
@@ -20,7 +20,7 @@ Only choose scripts you trust. They run with your user permissions and can indep
 
 ## Diagnostics
 
-In builds after Beta 1, choose **Copy Diagnostics** from the menu before refreshing the track or restarting Kilohertz. Paste the text into a note to review it before sharing. Kilohertz puts the report on this Mac’s clipboard and sends nothing.
+In 0.3.0 Beta 2 or later, choose **Copy Diagnostics** from the menu before refreshing the track or restarting Kilohertz. Paste the text into a note to review it before sharing. Kilohertz puts the report on this Mac’s clipboard and sends nothing.
 
 The report includes the app and macOS versions, app architecture, selected output’s connection and model when available, supported rates, relevant settings and the last Music Automation result. Copying never requests permission, queries Music or changes the output. The report omits track names, device display names, unique identifiers and script paths. Check the model supplied by your audio driver for personal information.
 
