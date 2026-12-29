@@ -96,28 +96,36 @@ struct PlaybackOutput {
     private let prefs: UserDefaults
     private let selection: String?
 
-    private static func current() throws -> AudioHardwareDevice {
+    static func current() throws -> AudioHardwareDevice {
         guard let device = try AudioHardwareSystem.shared.defaultOutputDevice else {
             throw Failure("No default audio output.")
         }
         return device
     }
 
-    init(target: OutputTarget) throws {
+    static func runningSwitcher() throws -> (NSRunningApplication, UserDefaults) {
         let apps = ["io.github.saltedtan.kilohertz", "local.kilohertz.player"].flatMap {
             NSRunningApplication.runningApplications(withBundleIdentifier: $0)
         }
         guard apps.count == 1, let app = apps.first, let bundle = app.bundleIdentifier,
-              let music = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").first else {
-            throw Failure("Start Music and exactly one copy of Kilohertz first.")
+              let prefs = UserDefaults(suiteName: bundle) else {
+            throw Failure("Start exactly one copy of Kilohertz first.")
         }
         try app.requireReady("Kilohertz")
-        try music.requireReady("Music")
-        guard let prefs = UserDefaults(suiteName: bundle), !prefs.bool(forKey: "MonitorOnly"),
-              (prefs.string(forKey: "ScriptPath") ?? "").isEmpty,
+        guard (prefs.string(forKey: "ScriptPath") ?? "").isEmpty,
               NSRunningApplication.runningApplications(withBundleIdentifier: "com.vincent-neo.LosslessSwitcher").isEmpty else {
-            throw Failure("Disable Monitor Only and post-switch scripts, and quit LosslessSwitcher.")
+            throw Failure("Disable post-switch scripts and quit LosslessSwitcher.")
         }
+        return (app, prefs)
+    }
+
+    init(target: OutputTarget) throws {
+        let (app, prefs) = try Self.runningSwitcher()
+        guard let music = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").first else {
+            throw Failure("Start Music first.")
+        }
+        try music.requireReady("Music")
+        guard !prefs.bool(forKey: "MonitorOnly") else { throw Failure("Disable Monitor Only before testing.") }
         self.music = music
         self.app = app
         self.prefs = prefs

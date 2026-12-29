@@ -10,7 +10,7 @@ final class DACRunnerTests: XCTestCase {
                              AudioValueRange(mMinimum: 48_000, mMaximum: 48_000)]
 
     func testWiredDACRequiresExplicitOptInAndMatchingSelection() throws {
-        for mode in ["live", "skip", "stress", "preflight"] {
+        for mode in ["live", "skip", "stress", "preflight", "wake"] {
             XCTAssertEqual(try OutputTarget(mode: mode, option: nil), .speakers)
             XCTAssertEqual(try OutputTarget(mode: mode, option: "dac"), .dac)
             XCTAssertThrowsError(try OutputTarget(mode: mode, option: "reconnect"))

@@ -1,0 +1,228 @@
+import AppKit
+import CoreAudio
+import XCTest
+@testable import PlaybackTest
+
+@MainActor
+private final class SimulatedWake: WakeIO {
+    let workspace = NotificationCenter()
+    let events = NotificationCenter()
+    var now = 0.0
+    var monitorOnly = false
+    var musicOpen = true
+    var state = "playing"
+    var stalled = false
+    var track = "private-track"
+    var musicRate = 96_000
+    var output: Int? = 96_000
+    var supported = true
+    var queries = 0
+    var queryDelay = 0
+    var log = [String]()
+    var tick = 0
+    var postSleep = true
+    var postWake = true
+    var step: ((SimulatedWake) throws -> Void)?
+    var invalid = false
+
+    func rate() -> Int? { output }
+    func supports(_ rate: Int) -> Bool { supported }
+
+    func validate() throws {
+        if invalid { throw Failure("Setup changed.") }
+    }
+
+    func player(pump: () throws -> Void) throws -> Player? {
+        queries += 1
+        XCTAssertTrue(musicOpen)
+        if queries > 1 {
+            for _ in 0..<queryDelay { try pump() }
+        }
+        let position = state == "playing" && !stalled ? now : 5.0
+        return try Player("\(state)\t\(track)\t\(musicRate)\t\(position)\tfalse\t42\tprivate-playlist")
+    }
+
+    func pump() throws {
+        tick += 1
+        now = Double(tick) / 20
+        if tick == 10 && postSleep { workspace.post(name: NSWorkspace.willSleepNotification, object: nil) }
+        if tick == 20 && postWake { workspace.post(name: NSWorkspace.didWakeNotification, object: nil) }
+        try step?(self)
+    }
+
+    func run() throws {
+        try checkWake(io: self, workspace: workspace, playerEvents: events, log: { self.log.append($0) })
+    }
+}
+
+@MainActor
+final class WakeRunnerTests: XCTestCase {
+    func testPlayingRecoversAfterDelayedDeviceAndMusic() throws {
+        let io = SimulatedWake()
+        io.step = { sim in
+            switch sim.tick {
+            case 20: sim.output = nil; sim.state = "paused"
+            case 40: sim.output = 48_000
+            case 60: sim.state = "playing"
+            case 90: sim.output = 96_000
+            default: break
+            }
+        }
+        try io.run()
+        XCTAssertTrue(io.log.last?.contains("PASS playing") == true)
+        XCTAssertTrue(io.log.contains { $0.contains("48000 Hz") })
+        XCTAssertFalse(io.log.joined().contains("private-"))
+        XCTAssertGreaterThanOrEqual(io.now, 13)
+    }
+
+    func testAlreadyMatchedOutputDoesNotClaimASwitch() throws {
+        let io = SimulatedWake()
+        try io.run()
+        XCTAssertTrue(io.log.last?.contains("no observed rate changes") == true)
+    }
+
+    func testClosedMusicIsNeverQueried() throws {
+        let io = SimulatedWake()
+        io.musicOpen = false
+        try io.run()
+        XCTAssertEqual(io.queries, 0)
+        XCTAssertTrue(io.log.last?.contains("PASS closed") == true)
+    }
+
+    func testClosedMusicRejectsPlayingEventWithoutAutomation() {
+        let io = SimulatedWake()
+        io.musicOpen = false
+        io.step = { sim in
+            if sim.tick == 27 {
+                sim.events.post(name: .init("com.apple.Music.playerInfo"), object: nil,
+                                userInfo: ["Player State": "Playing"])
+            }
+        }
+        XCTAssertThrowsError(try io.run())
+        XCTAssertEqual(io.queries, 0)
+    }
+
+    func testPausedAndMonitorOnlyLeaveDifferentOutputAlone() throws {
+        for monitor in [false, true] {
+            let io = SimulatedWake()
+            io.monitorOnly = monitor
+            io.state = monitor ? "playing" : "paused"
+            io.output = 44_100
+            try io.run()
+            XCTAssertTrue(io.log.last?.contains(monitor ? "PASS Monitor Only" : "PASS paused") == true)
+        }
+    }
+
+    func testTransientSwitchFailsEvenIfRateReturns() {
+        for scenario in ["paused", "closed", "monitor"] {
+            let io = SimulatedWake()
+            io.musicOpen = scenario != "closed"
+            io.monitorOnly = scenario == "monitor"
+            io.state = io.monitorOnly ? "playing" : "paused"
+            io.step = { sim in sim.output = sim.tick == 105 ? 48_000 : 96_000 }
+            XCTAssertThrowsError(try io.run()) { error in
+                XCTAssertTrue(String(describing: error).contains("Output changed"))
+            }
+            XCTAssertFalse(io.log.contains { $0.hasPrefix("PASS") })
+        }
+    }
+
+    func testOutputIsStillSampledWhileWaitingForMusic() {
+        let io = SimulatedWake()
+        io.state = "paused"
+        io.queryDelay = 12
+        io.step = { sim in sim.output = sim.tick == 27 ? 44_100 : 96_000 }
+        XCTAssertThrowsError(try io.run()) { error in
+            XCTAssertTrue(String(describing: error).contains("Output changed"))
+        }
+        XCTAssertEqual(io.queries, 2)
+    }
+
+    func testSlowMusicReplyCannotExtendTheOutputDeadline() {
+        let io = SimulatedWake()
+        io.queryDelay = 84
+        io.step = { sim in
+            // Wake at 1 s. The output recovers just after the 12-second
+            // window, while the third Music query is still in flight.
+            if sim.tick == 20 { sim.output = 48_000 }
+            if sim.tick == 261 { sim.output = 96_000 }
+        }
+        XCTAssertThrowsError(try io.run()) { error in
+            XCTAssertTrue(String(describing: error).contains("Expected a stable 96000 Hz output"))
+        }
+        XCTAssertEqual(io.tick, 260)
+    }
+
+    func testNoSleepWakeOnlySleepOnlyAndSecondSleepCannotPass() {
+        for fault in ["none", "wake", "sleep", "second"] {
+            let io = SimulatedWake()
+            io.postWake = fault == "wake" || fault == "second"
+            io.postSleep = fault == "sleep" || fault == "second"
+            if fault == "second" {
+                io.step = { sim in
+                    if sim.tick == 80 { sim.workspace.post(name: NSWorkspace.willSleepNotification, object: nil) }
+                }
+            }
+            XCTAssertThrowsError(try io.run())
+            XCTAssertLessThanOrEqual(io.now, 121)
+        }
+    }
+
+    func testPlayingNeedsResumedTrackAndStableRate() {
+        for fault in ["paused", "stalled", "different", "missing", "wrong", "late", "settings"] {
+            let io = SimulatedWake()
+            io.step = { sim in
+                guard sim.tick >= 20 else { return }
+                switch fault {
+                case "paused": sim.state = "paused"
+                case "stalled": sim.stalled = true
+                case "different": sim.track = "other"
+                case "missing": sim.output = nil
+                case "wrong": sim.output = 48_000
+                case "late": sim.output = sim.tick > 255 ? 96_000 : 48_000
+                default: sim.invalid = true
+                }
+            }
+            XCTAssertThrowsError(try io.run()) { error in
+                if fault == "paused" || fault == "stalled" {
+                    XCTAssertTrue(error is InconclusiveWake)
+                }
+            }
+        }
+    }
+
+    func testPlayingNotificationWhilePausedFailsBetweenPolls() {
+        let io = SimulatedWake()
+        io.state = "paused"
+        io.step = { sim in
+            if sim.tick == 22 {
+                sim.events.post(name: .init("com.apple.Music.playerInfo"), object: nil,
+                                userInfo: ["Player State": "Playing"])
+            }
+        }
+        XCTAssertThrowsError(try io.run())
+    }
+
+    func testInvalidSetupDoesNotWaitForSleep() {
+        for fault in ["stopped", "missing", "monitor", "unknown", "unsupported", "device"] {
+            let io = SimulatedWake()
+            switch fault {
+            case "stopped": io.state = "stopped"
+            case "missing": io.track = "-"
+            case "monitor": io.monitorOnly = true; io.state = "paused"
+            case "unknown": io.musicRate = 0
+            case "unsupported": io.supported = false
+            default: io.output = nil
+            }
+            XCTAssertThrowsError(try io.run())
+            XCTAssertEqual(io.tick, 0)
+        }
+    }
+
+    func testOutputMayReturnWithNewIDButNotNewIdentity() throws {
+        let route = OutputRoute(id: 1, uid: "internal", transport: kAudioDeviceTransportTypeBuiltIn)
+        try route.verifyAfterWake(.init(id: 2, uid: route.uid, transport: route.transport))
+        XCTAssertThrowsError(try route.verifyAfterWake(.init(id: 1, uid: "other", transport: route.transport)))
+        XCTAssertThrowsError(try route.verifyAfterWake(.init(id: 1, uid: route.uid, transport: kAudioDeviceTransportTypeUSB)))
+    }
+}

@@ -27,6 +27,16 @@ final class MacPlayback: PlaybackIO {
         // Don't start another song on a replacement device, even during cleanup.
         // Always allow the final pause and volume restoration.
         if arguments.first != "finish" { _ = try read() }
+        return try Self.runScript(arguments, pump: pump)
+    }
+
+    static func wakeSnapshot(pump: () throws -> Void) throws -> Player? {
+        let reply = try runScript(["state"], allowMissingReply: true, pump: pump)
+        return try? Player(reply)
+    }
+
+    private static func runScript(_ arguments: [String], allowMissingReply: Bool = false,
+                                  pump: () throws -> Void) throws -> String {
         guard let script = Bundle.module.url(forResource: "Music", withExtension: "applescript") else {
             throw Failure("Missing Music automation script.")
         }
@@ -38,17 +48,23 @@ final class MacPlayback: PlaybackIO {
         process.standardError = output
         try process.run()
         defer { if process.isRunning { process.terminate() } }
-        let deadline = now + 15
+        let deadline = ProcessInfo.processInfo.systemUptime + 15
         while process.isRunning {
-            guard now < deadline else { throw Failure("Timed out waiting for Music Automation access.") }
+            guard ProcessInfo.processInfo.systemUptime < deadline else {
+                throw Failure("Timed out waiting for Music Automation access.")
+            }
             try pump()
         }
         let reply = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
             .trimmingCharacters(in: .newlines)
         guard process.terminationStatus == 0 else {
+            // Music can be alive but unable to answer while resuming. Only the
+            // read-only wake observer can retry a timed-out Apple Event.
+            if allowMissingReply && reply.contains("-1712") { return "" }
             if reply.contains("-1712") || reply.contains("-1743") {
                 throw Failure("Music did not respond. Check the launching app’s Music permission under Privacy & Security → Automation.")
             }
+            if allowMissingReply { throw Failure("Could not read Music during the wake check.") }
             throw Failure("Music \(arguments[0]) failed. \(reply)")
         }
         return reply
@@ -78,11 +94,16 @@ final class MacPlayback: PlaybackIO {
 struct PlaybackTestCommand {
     @MainActor static func main() {
         do {
-            guard CommandLine.arguments.count == 2, ["live", "skip", "stress", "preflight", "reconnect"].contains(CommandLine.arguments[1]) else {
-                throw Failure("Usage: PlaybackTest live|skip|stress|preflight|reconnect")
+            let modes = ["live", "skip", "stress", "preflight", "reconnect", "wake"]
+            guard CommandLine.arguments.count == 2, modes.contains(CommandLine.arguments[1]) else {
+                throw Failure("Usage: PlaybackTest \(modes.joined(separator: "|"))")
             }
             let mode = CommandLine.arguments[1]
             let target = try OutputTarget(mode: mode, option: ProcessInfo.processInfo.environment["KILOHERTZ_OUTPUT"])
+            if mode == "wake" {
+                try checkWake(io: MacWake(target: target))
+                return
+            }
             if target == .reconnect {
                 let driver = try MacPlayback(target: target)
                 try driver.monitor {
@@ -101,6 +122,9 @@ struct PlaybackTestCommand {
             try driver.monitor {
                 try Session(fixture: fixture, io: driver).run(mode, count: count)
             }
+        } catch let result as InconclusiveWake {
+            FileHandle.standardError.write(Data("\(result)\n".utf8))
+            exit(2)
         } catch {
             FileHandle.standardError.write(Data("Playback test failed. \(error)\n".utf8))
             exit(1)
