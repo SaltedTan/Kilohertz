@@ -65,7 +65,7 @@ Choose **Settings…** (⌘,) in the popover to revisit the guide, change the me
 
 **Do I need an external DAC?**
 
-No. We’ve tested MacBook Pro speakers at 44.1, 48 and 96 kHz. If you use a DAC, select it in macOS and leave **Match sample rate on** set to **System Default** in Kilohertz.
+No. Kilohertz works with built-in speakers. If you use a DAC, select it in macOS and leave **Match sample rate on** set to **System Default** in Kilohertz. See [which outputs and sample rates we’ve tested](docs/Compatibility.md).
 
 **Why don’t the rates match?**
 

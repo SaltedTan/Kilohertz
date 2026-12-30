@@ -7,10 +7,16 @@ You can help by reporting a missed switch, sharing a DAC test, improving the doc
 [Search existing issues](https://github.com/SaltedTan/Kilohertz/issues) first. If you find a match, add any new details there. Otherwise, [choose an issue form](https://github.com/SaltedTan/Kilohertz/issues/new/choose).
 
 - For a missed switch, include the Music and Output rates and what happened just before the change. If available, use [Copy Diagnostics](docs/Switching.md#diagnostics) before refreshing the track.
-- For a device report, share the model, connection, rates tested and whether you selected the device by name or used System Default. Successful tests help too.
+- For a [device report](https://github.com/SaltedTan/Kilohertz/issues/new?template=device.yml), share the model, connection, rates tested and whether you selected the device by name or used System Default. Successful tests help too.
 - For a feature request, describe what you’re trying to do and how you’d like Kilohertz to behave.
 
 Review text and screenshots for song titles, personal paths, device IDs and serial numbers before posting. Report possible vulnerabilities [privately](SECURITY.md).
+
+## Update the compatibility table
+
+Add the device and connection to [tested audio outputs](docs/Compatibility.md). Link the tested version to a [test report](docs/DeviceReports.md), release notes or a public device issue. Include the Mac chip, macOS version, Kilohertz build and output selection in the linked results.
+
+List only rates that matched during Music playback. Keep advertised rates, simulated checks and timings in the report. Use the [result labels](docs/Compatibility.md#how-to-read-the-results) for playback and reconnection separately. If a check only partly worked, describe what failed.
 
 ## Make a change
 
