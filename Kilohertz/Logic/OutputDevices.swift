@@ -71,6 +71,7 @@ final class OutputDevices: ObservableObject {
     @Published private(set) var status: OutputStatus? = .waitingForMusic
     @Published private(set) var conflict = false
     @Published var musicAccess: MusicAccess = .notChecked
+    @Published private(set) var retryingMusicAccess = false
     // The chosen format can be a fallback even when no write is needed.
     @Published private(set) var plannedFormat: AudioFormat?
     private(set) var detectionMS: Int?
@@ -148,6 +149,16 @@ final class OutputDevices: ObservableObject {
     var canCheckCurrentTrack: Bool {
         readMusicDirectly && !isSleeping && status != .checkingMusic && verification == nil
             && (source == nil || (musicAccess != .denied && musicAccess != .unavailable))
+    }
+
+    // Settings Retry checks Automation non-destructively, so it stays available
+    // while fallback report checks run or after a playback report arrives.
+    var canRetryMusicAccess: Bool {
+        readMusicDirectly && !isSleeping && verification == nil && !retryingMusicAccess
+    }
+
+    func setRetryingMusicAccess(_ retrying: Bool) {
+        if retryingMusicAccess != retrying { retryingMusicAccess = retrying }
     }
 
     init(hardware: any OutputHardware, defaults: UserDefaults, readOnly: Bool = false,

@@ -35,7 +35,7 @@ struct KilohertzApp: App {
         Settings {
             SettingsView(output: delegate.output,
                          readingChanged: { delegate.monitor?.refresh(userInitiated: true) },
-                         checkTrack: { delegate.monitor?.checkCurrentTrack() },
+                         checkTrack: { delegate.monitor?.retryMusicAccess() },
                          showWelcome: delegate.showWelcome)
         }
         .restorationBehavior(.disabled)

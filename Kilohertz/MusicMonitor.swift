@@ -62,6 +62,7 @@ final class MusicMonitor {
     private let welcome: WelcomeSession
     private var subscriptions = Set<AnyCancellable>()
     private var pending: Task<Void, Never>?
+    private var accessRetry: Task<Void, Never>?
     private var pendingBoundary: Date?
     private var lastEvent: Date?
 
@@ -112,6 +113,7 @@ final class MusicMonitor {
                 MainActor.assumeIsolated {
                     if event == NSWorkspace.willSleepNotification {
                         self?.pending?.cancel()
+                        self?.accessRetry?.cancel()
                         self?.output.setSleeping(true)
                     } else {
                         self?.check(.wake)
@@ -131,6 +133,7 @@ final class MusicMonitor {
         lastEvent = now
         guard playing else {
             pending?.cancel()
+            accessRetry?.cancel()
             output.updateSource(nil, status: .waitingForMusic)
             return
         }
@@ -160,11 +163,80 @@ final class MusicMonitor {
         refresh(userInitiated: true)
     }
 
+    func retryMusicAccess() {
+        guard output.canRetryMusicAccess else { return }
+        if output.source == nil && output.status != .checkingMusic {
+            refresh(userInitiated: true)
+            return
+        }
+        accessRetry?.cancel()
+        output.setRetryingMusicAccess(true)
+        let prompt = welcome.mayPrompt(onWake: false, userInitiated: true)
+        let start = ContinuousClock.now
+        accessRetry = Task { [applications, output, reader] in
+            defer { output.setRetryingMusicAccess(false) }
+            let instance = await applications.resolve(
+                retryIfMissing: false, isRunning: { !$0.isTerminated },
+                find: { Self.musicApplication }, wait: { _ in }
+            )
+            guard !Task.isCancelled else { return }
+            guard let music = instance, !music.isTerminated else {
+                if output.source == nil {
+                    output.updateSource(nil, status: .waitingForMusic)
+                }
+                return
+            }
+            let pid = music.processIdentifier
+            let activity = ProcessInfo.processInfo.beginActivity(
+                options: .userInitiatedAllowingIdleSystemSleep, reason: "Recheck Music Automation access"
+            )
+            defer { ProcessInfo.processInfo.endActivity(activity) }
+            let preserving = output.source != nil || output.status == .checkingMusic
+            var published = false
+            await Playback.retryAccess(
+                preservingExistingState: preserving,
+                checkAccess: {
+                    guard output.readMusicDirectly else { return .notChecked }
+                    let access = await reader.requestAccess(to: pid, prompt: prompt)
+                    guard !Task.isCancelled, !music.isTerminated else { return .notChecked }
+                    if output.musicAccess != access { output.musicAccess = access }
+                    return access
+                },
+                currentTrack: {
+                    guard output.readMusicDirectly else { return .unavailable }
+                    let reply = await reader.currentTrack(pid: pid, switchingFrom: nil,
+                                                          confirmedRate: output.source?.rate)
+                    log.info("Music reply \(String(describing: reply), privacy: .public), output=\(output.actual?.rate ?? 0) Hz")
+                    return reply
+                },
+                isCurrent: { !music.isTerminated },
+                publish: { observation in
+                    published = true
+                    self.pending?.cancel()
+                    switch observation {
+                    case .format(let format):
+                        let elapsed = Int(start.duration(to: .now) / .milliseconds(1))
+                        log.info("Applying Music rate=\(format.rate) Hz after \(elapsed) ms")
+                        output.updateSource(format, status: nil, detectionMS: elapsed)
+                    case .idle:
+                        output.updateSource(nil, status: .waitingForPlayback)
+                    case .unavailable:
+                        output.updateSource(nil, status: output.readMusicDirectly ? .rateUnavailable : .waitingForReport)
+                    }
+                }
+            )
+            if !Task.isCancelled, !published, output.musicAccess == .allowed, output.source == nil {
+                self.refresh(userInitiated: true)
+            }
+        }
+    }
+
     private func check(_ trigger: Trigger, userInitiated: Bool = false) {
         guard trigger == .wake || !output.isSleeping else { return }
         let prompt = welcome.mayPrompt(onWake: trigger == .wake, userInitiated: userInitiated)
         let start = ContinuousClock.now
         pending?.cancel()
+        accessRetry?.cancel()
         pendingBoundary = trigger.boundary
         if trigger == .wake {
             // Clamp the next player event's one-second lookback to this wake.
