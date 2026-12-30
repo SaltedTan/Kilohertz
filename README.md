@@ -48,9 +48,9 @@ Download the [SHA-256 checksum](https://github.com/SaltedTan/Kilohertz/releases/
 2. Unzip the download and drag **Kilohertz** to **Applications**.
 3. Open **Kilohertz** from **Applications**.
 
-This beta is signed locally and Apple hasn’t notarized it. If macOS can’t verify Kilohertz, dismiss the alert. If you trust the download, go to **System Settings → Privacy & Security**, click **Open Anyway** next to Kilohertz and confirm. [Apple’s guide](https://support.apple.com/en-us/102445) explains the warning.
+This beta is signed locally and Apple hasn’t notarized it. On first launch, macOS shows **“Kilohertz” Not Opened** (*Apple could not verify “Kilohertz” is free of malware…*). Click **Done** (not **Move to Trash**). If you trust the download, open **System Settings → Privacy & Security**, scroll to **Security**, click **Open Anyway** next to Kilohertz, click **Open Anyway** again in the confirmation dialog, and authenticate with Touch ID or an administrator password. [Apple’s guide](https://support.apple.com/en-us/102445) explains the warning.
 
-If macOS reports malware or a damaged app, discard that copy.
+If macOS instead reports that the app is damaged or will damage your computer, discard that copy.
 
 ## Getting started
 
