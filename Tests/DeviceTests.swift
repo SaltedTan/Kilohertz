@@ -125,4 +125,135 @@ final class DeviceTests: XCTestCase {
         )
         XCTAssertEqual(result, .skipped)
     }
+
+    @MainActor
+    func testEventDrivenVerificationWakesBeforeFallbackTimer() async {
+        let signal = ChangeSignal()
+        var speakers = AudioFormat(rate: 44_100)
+        var writes = 0
+        var seen = signal.generation
+        let start = ContinuousClock.now
+        let trigger = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(15))
+            speakers = AudioFormat(rate: 96_000, bits: 32)
+            signal.notify()
+        }
+        defer { trigger.cancel() }
+        let result = await OutputPlan.nominal(96_000).execute(
+            allowed: { true },
+            write: { _ in
+                writes += 1
+                seen = signal.generation
+                return true
+            },
+            read: { speakers },
+            delays: [.seconds(2)],
+            waitForChange: { duration in
+                let before = seen
+                try await signal.wait(after: before, until: .now + duration)
+                let changed = signal.generation != before
+                seen = signal.generation
+                return changed
+            }
+        )
+        XCTAssertEqual(writes, 1)
+        XCTAssertEqual(result, .verified(.init(rate: 96_000, bits: 32)))
+        XCTAssertLessThan(start.duration(to: .now), .milliseconds(500))
+    }
+
+    @MainActor
+    func testSpuriousFormatNotificationsDoNotShortenVerificationWindow() async {
+        let signal = ChangeSignal()
+        var speakers = AudioFormat(rate: 44_100)
+        var writes = 0
+        var seen = signal.generation
+        let trigger = Task { @MainActor in
+            for _ in 0..<3 {
+                try? await Task.sleep(for: .milliseconds(10))
+                signal.notify()
+            }
+            try? await Task.sleep(for: .milliseconds(15))
+            speakers = AudioFormat(rate: 96_000)
+            signal.notify()
+        }
+        defer { trigger.cancel() }
+        let result = await OutputPlan.nominal(96_000).execute(
+            allowed: { true },
+            write: { _ in
+                writes += 1
+                seen = signal.generation
+                return true
+            },
+            read: { speakers },
+            delays: [.milliseconds(400)],
+            waitForChange: { duration in
+                let before = seen
+                try await signal.wait(after: before, until: .now + duration)
+                let changed = signal.generation != before
+                seen = signal.generation
+                return changed
+            }
+        )
+        XCTAssertEqual(writes, 1)
+        XCTAssertEqual(result, .verified(.init(rate: 96_000)))
+    }
+
+    @MainActor
+    func testEventDrivenRetryDelayVerifiesLateHardwareWithoutDuplicateWrite() async {
+        let signal = ChangeSignal()
+        var speakers = AudioFormat(rate: 44_100)
+        var writes = 0
+        var seen = signal.generation
+        let start = ContinuousClock.now
+        let trigger = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(50))
+            speakers = AudioFormat(rate: 96_000)
+            signal.notify()
+        }
+        defer { trigger.cancel() }
+        let result = await OutputPlan.nominal(96_000).execute(
+            allowed: { true },
+            write: { _ in
+                writes += 1
+                seen = signal.generation
+                return true
+            },
+            read: { speakers },
+            delays: [.milliseconds(15)],
+            retryDelay: .seconds(2),
+            waitForChange: { duration in
+                let before = seen
+                try await signal.wait(after: before, until: .now + duration)
+                let changed = signal.generation != before
+                seen = signal.generation
+                return changed
+            }
+        )
+        XCTAssertEqual(writes, 1)
+        XCTAssertEqual(result, .verified(.init(rate: 96_000)))
+        XCTAssertLessThan(start.duration(to: .now), .milliseconds(500))
+    }
+
+    @MainActor
+    func testChangeSignalHandlesPreNotificationAndCancellation() async throws {
+        let signal = ChangeSignal()
+        let before = signal.generation
+        signal.notify()
+        let preStart = ContinuousClock.now
+        try await signal.wait(after: before, until: .now + .seconds(2))
+        XCTAssertLessThan(preStart.duration(to: .now), .milliseconds(200))
+
+        let cancelStart = ContinuousClock.now
+        let waiting = Task { @MainActor in
+            try await signal.wait(after: signal.generation, until: .now + .seconds(2))
+        }
+        try? await Task.sleep(for: .milliseconds(10))
+        waiting.cancel()
+        do {
+            try await waiting.value
+            XCTFail("Expected CancellationError")
+        } catch is CancellationError {
+            XCTAssertLessThan(cancelStart.duration(to: .now), .milliseconds(500))
+        }
+    }
 }

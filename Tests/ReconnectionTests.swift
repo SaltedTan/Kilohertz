@@ -551,4 +551,44 @@ final class ReconnectionTests: XCTestCase {
         XCTAssertEqual(hardware.writes.map(\.0), [hardware.dac])
         XCTAssertEqual(output.actual?.rate, 44_100)
     }
+
+    func testFormatNotificationVerifiesSwitchWithoutWaitingForFallbackTimer() async throws {
+        let (hardware, output) = await beginDelayedSpeakerSwitch()
+        let verification = try XCTUnwrap(output.verification)
+        let actual = AudioFormat(rate: 96_000, bits: 32)
+        var verified = [AudioFormat]()
+        output.onVerified = { verified.append($0) }
+
+        let start = ContinuousClock.now
+        hardware.formats[hardware.speakers.id] = actual
+        output.outputFormatChanged()
+        await verification.value
+
+        XCTAssertLessThan(start.duration(to: .now), .milliseconds(80))
+        XCTAssertEqual(hardware.writes.count, 1)
+        XCTAssertEqual(verified, [actual])
+        XCTAssertNil(output.status)
+    }
+
+    func testLatePlayingNotificationWakesVerificationWhenSourceArrives() async throws {
+        let (hardware, output) = await beginDelayedSpeakerSwitch()
+        let verification = try XCTUnwrap(output.verification)
+        let actual = AudioFormat(rate: 96_000, bits: 32)
+        var verified = [AudioFormat]()
+        output.onVerified = { verified.append($0) }
+
+        output.beginPlayingCheck()
+        hardware.formats[hardware.speakers.id] = actual
+        output.outputFormatChanged()
+        try? await Task.sleep(for: .milliseconds(15))
+        XCTAssertTrue(verified.isEmpty)
+
+        let start = ContinuousClock.now
+        output.updateSource(.init(rate: 96_000), status: nil)
+        await verification.value
+
+        XCTAssertLessThan(start.duration(to: .now), .milliseconds(40))
+        XCTAssertEqual(verified, [actual])
+        XCTAssertNil(output.status)
+    }
 }

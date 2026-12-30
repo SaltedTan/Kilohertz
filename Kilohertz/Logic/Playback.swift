@@ -264,7 +264,8 @@ enum Playback {
                     if since != nil || reply == .playing(nil) { scheduleNext(after: reply) }
                     if reply == .idle { continue }
                     if reply.isProvisional { continue }
-                    if let since, !reply.hasRate || switchDepth {
+                    let needsDepth = switchDepth && (published?.bits == nil || reply != .playing(published?.rate))
+                    if let since, !reply.hasRate || needsDepth {
                         // Depth switching needs one combined rate and depth decision.
                         if pendingReply == nil {
                             startSearch(since: since, for: reply)
@@ -363,6 +364,47 @@ enum OutputPlan: Equatable {
     }
 }
 
+@MainActor
+final class ChangeSignal {
+    private(set) var generation: UInt64 = 0
+    private var waiters: [UUID: CheckedContinuation<Void, Never>] = [:]
+
+    func notify() {
+        generation &+= 1
+        let pending = waiters.values
+        waiters.removeAll()
+        for continuation in pending { continuation.resume() }
+    }
+
+    func wait(after seen: UInt64, until deadline: ContinuousClock.Instant) async throws {
+        guard !Task.isCancelled else { throw CancellationError() }
+        if generation != seen { return }
+        guard ContinuousClock.now < deadline else { return }
+        let id = UUID()
+        let timeout = Task { @MainActor [weak self] in
+            do { try await Task.sleep(until: deadline, tolerance: .milliseconds(5), clock: .continuous) } catch { return }
+            self?.resume(id)
+        }
+        defer { timeout.cancel() }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if Task.isCancelled || generation != seen {
+                    continuation.resume()
+                } else {
+                    waiters[id] = continuation
+                }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.resume(id) }
+        }
+        if Task.isCancelled { throw CancellationError() }
+    }
+
+    private func resume(_ id: UUID) {
+        waiters.removeValue(forKey: id)?.resume()
+    }
+}
+
 extension OutputPlan {
     enum Result: Equatable {
         case skipped
@@ -373,12 +415,14 @@ extension OutputPlan {
     }
 
     // Device writes may return before the hardware settles. Verify independently,
-    // and stop immediately if the track, selected output or mode changes.
+    // waking early on hardware format notifications when available, and stop
+    // immediately if the track, selected output or mode changes.
     @MainActor
     func execute(
         allowed: @MainActor () async -> Bool, write: (AudioFormat) -> Bool, read: () -> AudioFormat?,
         delays: [Duration] = [.milliseconds(100), .milliseconds(300), .milliseconds(600)],
-        retryDelay: Duration? = nil
+        retryDelay: Duration? = nil,
+        waitForChange: (@MainActor (Duration) async throws -> Bool)? = nil
     ) async -> Result {
         guard await allowed(), !Task.isCancelled else { return .skipped }
         let target: AudioFormat
@@ -390,20 +434,48 @@ extension OutputPlan {
         }
         let accepted = write(target)
         if accepted {
+            let start = ContinuousClock.now
+            var elapsed = Duration.zero
             for delay in delays {
-                do { try await Task.sleep(for: delay) } catch { return .skipped }
-                guard await allowed(), !Task.isCancelled else { return .skipped }
-                if let actual = read(), target.matches(actual) { return .verified(actual) }
+                elapsed += delay
+                let checkpoint = start + elapsed
+                while true {
+                    let wokeEarly: Bool
+                    if let waitForChange {
+                        let remaining = max(.zero, ContinuousClock.now.duration(to: checkpoint))
+                        do { wokeEarly = try await waitForChange(remaining) } catch { return .skipped }
+                    } else {
+                        do { try await Task.sleep(for: delay) } catch { return .skipped }
+                        wokeEarly = false
+                    }
+                    guard await allowed(), !Task.isCancelled else { return .skipped }
+                    if let actual = read(), target.matches(actual) { return .verified(actual) }
+                    if !wokeEarly || ContinuousClock.now >= checkpoint { break }
+                }
             }
         }
         // A route can be busy while Music starts its stream. Before a single
         // retry, let any delayed change settle and revalidate the live output.
         let failure: Result = accepted ? .unconfirmed : .rejected
         guard let retryDelay else { return failure }
-        do { try await Task.sleep(for: retryDelay) } catch { return .skipped }
-        guard await allowed(), !Task.isCancelled else { return .skipped }
-        guard let actual = read() else { return failure }
-        if target.matches(actual) { return accepted ? .verified(actual) : .skipped }
-        return await execute(allowed: allowed, write: write, read: read, delays: delays, retryDelay: nil)
+        let retryDeadline = ContinuousClock.now + retryDelay
+        var latest: AudioFormat?
+        while true {
+            let wokeEarly: Bool
+            if let waitForChange {
+                let remaining = max(.zero, ContinuousClock.now.duration(to: retryDeadline))
+                do { wokeEarly = try await waitForChange(remaining) } catch { return .skipped }
+            } else {
+                do { try await Task.sleep(for: retryDelay) } catch { return .skipped }
+                wokeEarly = false
+            }
+            guard await allowed(), !Task.isCancelled else { return .skipped }
+            latest = read()
+            if let latest, target.matches(latest) { return accepted ? .verified(latest) : .skipped }
+            if !wokeEarly || ContinuousClock.now >= retryDeadline { break }
+        }
+        guard latest != nil else { return failure }
+        return await execute(allowed: allowed, write: write, read: read, delays: delays,
+                             retryDelay: nil, waitForChange: waitForChange)
     }
 }

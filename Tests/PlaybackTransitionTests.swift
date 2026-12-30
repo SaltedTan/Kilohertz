@@ -573,4 +573,91 @@ final class PlaybackTransitionTests: XCTestCase {
         )
         XCTAssertEqual(events, [.unavailable])
     }
+
+    func testDepthModeSkipsRedundantReportSearchesOnceRateAndDepthAreConfirmed() async {
+        // 1. Steady 96 kHz / 24-bit track: searches once instead of on every recheck probe.
+        var steadySearches = 0
+        var steadyEvents = [Playback.Observation]()
+        let steadyConfirmed = AsyncStream<Void>.makeStream()
+        await Playback.observe(
+            since: boundary, switchDepth: true,
+            currentTrack: { .playing(96_000) },
+            latestReport: { date in
+                steadySearches += 1
+                return PlaybackReport(date: date, message:
+                    "fpfs_ReportAudioPlaybackThroughFigLog: [Rendition Lossless] [SampleRate 96000] [BitDepth 24]")
+            },
+            waitUntil: { offset in
+                if offset > .zero { for await _ in steadyConfirmed.stream {} }
+            },
+            publish: {
+                steadyEvents.append($0)
+                steadyConfirmed.continuation.finish()
+            }
+        )
+        XCTAssertEqual(steadySearches, 1)
+        XCTAssertEqual(steadyEvents, [.format(.init(rate: 96_000, bits: 24))])
+
+        // 2. Rate upgrade from 48 kHz / 16-bit to 96 kHz / 24-bit searches again for the new rate.
+        var elapsed = Duration.zero
+        var upgradeSearches = 0
+        var upgradeEvents = [Playback.Observation]()
+        let firstConfirmed = AsyncStream<Void>.makeStream()
+        let secondConfirmed = AsyncStream<Void>.makeStream()
+        await Playback.observe(
+            since: boundary, switchDepth: true,
+            currentTrack: { .playing(elapsed < .milliseconds(9_500) ? 48_000 : 96_000) },
+            latestReport: { date in
+                upgradeSearches += 1
+                let upgraded = elapsed >= .milliseconds(9_500)
+                let rate = upgraded ? 96_000 : 48_000
+                let bits = upgraded ? 24 : 16
+                return PlaybackReport(date: date.addingTimeInterval(upgraded ? 9.5 : 0.05), message:
+                    "fpfs_ReportAudioPlaybackThroughFigLog: [Rendition Lossless] [SampleRate \(rate)] [BitDepth \(bits)]")
+            },
+            waitUntil: { offset in
+                if offset > .zero { for await _ in firstConfirmed.stream {} }
+                if offset > .milliseconds(9_500) { for await _ in secondConfirmed.stream {} }
+                elapsed = offset
+            },
+            publish: {
+                upgradeEvents.append($0)
+                if upgradeEvents.count == 1 { firstConfirmed.continuation.finish() }
+                if upgradeEvents.count == 2 { secondConfirmed.continuation.finish() }
+            }
+        )
+        XCTAssertEqual(upgradeSearches, 2)
+        XCTAssertEqual(upgradeEvents, [.format(.init(rate: 48_000, bits: 16)),
+                                       .format(.init(rate: 96_000, bits: 24))])
+
+        // 3. Stereo (no report) upgrading to lossless at the same rate keeps searching until depth arrives, then stops.
+        var stereoElapsed = Duration.zero
+        var stereoSearchTimes = [Duration]()
+        var stereoEvents = [Playback.Observation]()
+        let stereoUpgraded = AsyncStream<Void>.makeStream()
+        await Playback.observe(
+            since: boundary, switchDepth: true,
+            currentTrack: { .playing(48_000) },
+            latestReport: { date in
+                stereoSearchTimes.append(stereoElapsed)
+                guard stereoElapsed >= .milliseconds(5_900) else { return nil }
+                return PlaybackReport(date: date.addingTimeInterval(5.9), message:
+                    "fpfs_ReportAudioPlaybackThroughFigLog: [Rendition Lossless] [SampleRate 48000] [BitDepth 24]")
+            },
+            waitUntil: { offset in
+                if offset > .milliseconds(5_900) { for await _ in stereoUpgraded.stream {} }
+                stereoElapsed = offset
+            },
+            publish: {
+                stereoEvents.append($0)
+                if case .format(let format) = $0, format.bits != nil {
+                    stereoUpgraded.continuation.finish()
+                }
+            }
+        )
+        XCTAssertEqual(stereoEvents, [.format(.init(rate: 48_000)),
+                                      .format(.init(rate: 48_000, bits: 24))])
+        XCTAssertTrue(stereoSearchTimes.contains(.milliseconds(5_900)))
+        XCTAssertTrue(stereoSearchTimes.allSatisfy { $0 <= .milliseconds(5_900) })
+    }
 }
