@@ -37,4 +37,4 @@ List only rates that matched during Music playback. Keep advertised rates, simul
 
 Live playback tests are optional. They can interrupt other audio and replace the Playing Next queue. Read the [playback instructions](docs/Testing.md#automate-playback-on-the-built-in-speakers) first. Keep local playlist files and signing material out of commits.
 
-GitHub Actions runs the offline tests and verifies a universal macOS package. Pull requests must be up to date with `main` and pass the `check` job before a squash merge.
+GitHub Actions runs [documentation and website checks](docs/Testing.md#continuous-integration) on every pull request and push to `main`. Changes outside the documentation, website and issue or pull request templates also require the offline tests and a verified universal macOS package. Pull requests must be up to date with `main` and pass the `check` job before a squash merge.

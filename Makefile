@@ -3,7 +3,7 @@ BUILD = .build/xcode
 APP = $(BUILD)/Build/Products/Release/Kilohertz.app
 DIST ?= dist
 
-.PHONY: build package test test-replay test-dac test-live test-skip test-stress test-preflight test-reconnect test-wake diagnose monitor
+.PHONY: build package test test-docs test-replay test-dac test-live test-skip test-stress test-preflight test-reconnect test-wake diagnose monitor
 
 build:
 	xcodebuild -project $(PROJECT) -scheme Kilohertz -destination 'generic/platform=macOS' \
@@ -19,6 +19,11 @@ package: build
 
 test:
 	swift test
+
+test-docs:
+	lychee --offline --include-fragments --no-progress '*.md' '.github/pull_request_template.md' 'docs/**/*.md' 'docs/index.html' 'docs/site/*.css'
+	for script in docs/site/*.js; do node --check "$$script" || exit 1; done
+	yamllint -d '{extends: relaxed, rules: {line-length: disable}}' .github/ISSUE_TEMPLATE
 
 test-replay:
 	swift test --filter RecordedPlaybackTests
