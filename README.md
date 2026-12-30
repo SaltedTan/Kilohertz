@@ -9,7 +9,7 @@
   <strong>macOS 15+</strong> · Apple silicon and Intel
 </p>
 <p align="center">
-  <strong><a href="https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.5/Kilohertz-0.3.0-beta.5-macOS.zip">Download Kilohertz 0.3.0 Beta 5</a></strong> · <a href="https://github.com/SaltedTan/Kilohertz/releases/tag/v0.3.0-beta.5">Release notes</a>
+  <strong><a href="https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.6/Kilohertz-0.3.0-beta.6-macOS.zip">Download Kilohertz 0.3.0 Beta 6</a></strong> · <a href="https://github.com/SaltedTan/Kilohertz/releases/tag/v0.3.0-beta.6">Release notes</a>
 </p>
 
 <p align="center">
@@ -35,12 +35,12 @@ When your playlist goes from a 96 kHz track to a 44.1 kHz track, your Mac’s ou
 
 ## Installation
 
-[Download Kilohertz for macOS](https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.5/Kilohertz-0.3.0-beta.5-macOS.zip) (ZIP). The same download includes Apple silicon and Intel builds. Settings carry over from earlier 0.3.0 betas.
+[Download Kilohertz for macOS](https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.6/Kilohertz-0.3.0-beta.6-macOS.zip) (ZIP). The same download includes Apple silicon and Intel builds. Settings carry over from earlier 0.3.0 betas.
 
 <details>
 <summary>Verify the download (optional)</summary>
 
-Download the [SHA-256 checksum](https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.5/Kilohertz-0.3.0-beta.5-macOS.zip.sha256). Before unzipping, open Terminal, type `shasum -a 256`, add a space, drag in the ZIP and press Return. Compare the first 64 characters with the checksum in the file. If they differ, discard the ZIP.
+Download the [SHA-256 checksum](https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.6/Kilohertz-0.3.0-beta.6-macOS.zip.sha256). Before unzipping, open Terminal, type `shasum -a 256`, add a space, drag in the ZIP and press Return. Compare the first 64 characters with the checksum in the file. If they differ, discard the ZIP.
 
 </details>
 

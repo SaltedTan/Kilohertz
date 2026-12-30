@@ -24,7 +24,7 @@ If the new song needs a different format, Kilohertz stops the old verification. 
 
 ## Reading the popover
 
-In Beta 5, **Music** shows the song’s sample rate and **Output** shows the last rate read from the device. A dash means the reading is unavailable. Turn on **Settings → Switch Bit Depth** to show known bit depths.
+In the popover, **Music** shows the song’s sample rate and **Output** shows the last rate read from the device. A dash means the reading is unavailable. Turn on **Settings → Switch Bit Depth** to show known bit depths.
 
 **Match sample rate on** chooses the device Kilohertz adjusts. **System Default** follows changes to your Mac’s default output. Choose a device by name to keep adjusting it even when the default changes. The popover then lists the Mac’s default separately if it differs. To change where sound plays, use Sound settings or Music’s own output controls.
 
@@ -49,7 +49,7 @@ Only a fresh rate from a playing track can trigger a switch on wake. Kilohertz i
 
 ## Privacy and permissions
 
-Beta 5 shows a welcome window once per Mac user account, including on the first launch after upgrading from Beta 4. Your settings carry over. To see the guide again, choose **Settings → Welcome to Kilohertz…** in the menu bar.
+Kilohertz shows a welcome window once per Mac user account, including on the first launch after upgrading from Beta 4. Your settings carry over. To see the guide again, choose **Settings → Welcome to Kilohertz…** in the menu bar.
 
 While the first welcome window is open, automatic checks can use existing Music access and fresh playback reports. They won’t bring up a permission alert. **Continue** lets Kilohertz ask macOS for access if Music is open and a direct reading is needed. Closing the window skips that request. A later playback event, app launch or manual check can still prompt you. To use playback reports alone, turn off **Settings → Read Current Track from Music**.
 

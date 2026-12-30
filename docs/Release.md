@@ -26,6 +26,7 @@ From the repository root, use the tested ZIP, its original build commit and the 
 
 | Release | Build | Build commit | macOS ZIP SHA-256 |
 | --- | --- | --- | --- |
+| [0.3.0 Beta 6](releases/v0.3.0-beta.6.md) | 17 | `214d7c6` | `c38b0c11edb44e80a2f54810a4862ba24637b8cb4ce27f825c01608cd0ec183d` |
 | [0.3.0 Beta 5](releases/v0.3.0-beta.5.md) | 16 | `02f3a75` | `d11a3efcff945d99bf985ef0668610b7c729e8db5fe690e811dd77ab0c7d489d` |
 | [0.3.0 Beta 4](releases/v0.3.0-beta.4.md) | 15 | `40a6145` | `f83d5c2f09f8e48cbf66c7b9ba29b8338266435764e5285d16ea0d6cbeaaa791` |
 | [0.3.0 Beta 3](releases/v0.3.0-beta.3.md) | 14 | `51c4d27` | `ace7c546592c1572192f42bab1531c6ab4592772086a6380ba70b801d240c9e8` |
@@ -33,9 +34,9 @@ From the repository root, use the tested ZIP, its original build commit and the 
 | [0.3.0 Beta 1](releases/v0.3.0-beta.1.md) | 12 | `fe89151` | `93578dc3c667589ac4a58630825b5b2697dd67563b4fe7a2e8e935b2934c64aa` |
 
 ```sh
-DIST=dist/recheck Tools/PrepareBeta.sh v0.3.0-beta.5 \
-  dist/0.3.0-16-02f3a75/Kilohertz-0.3.0-16-local.zip 02f3a75 HEAD
-(cd dist/recheck/v0.3.0-beta.5/assets && shasum -a 256 -c *.sha256)
+Tools/PrepareBeta.sh v0.3.0-beta.6 \
+  dist/0.3.0-17/Kilohertz-0.3.0-17-local.zip 214d7c6 HEAD
+(cd dist/v0.3.0-beta.6/assets && shasum -a 256 -c *.sha256)
 ```
 
 The final argument defaults to `HEAD`. Local edits are included only if the supplied Git tree contains them. The script rejects changes to the app inputs since the tested build. It copies the verified app ZIP unchanged, exports the project from the requested tree and includes both libraries’ sources and licenses from the pinned Xcode checkouts in `.build/xcode/SourcePackages/checkouts`. Those checkouts are populated by the app build. The source ZIP’s `Dependencies` folder is for reference. Xcode resolves the original pins when rebuilding.

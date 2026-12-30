@@ -1,5 +1,14 @@
 # Release notes
 
+## [0.3.0 Beta 6](https://github.com/SaltedTan/Kilohertz/releases/tag/v0.3.0-beta.6) · Build 17 · 30 December 2026
+
+- Switch verification now wakes immediately on Core Audio format-change notifications instead of waiting for fixed polling timers, cutting median `write → verified` time on built-in speakers from 523 ms to 333 ms while preserving fallback deadlines and retry safeguards.
+- **Settings… → Last Access Check → Retry** now stays clickable during fallback report checks and after a fallback reading arrives, re-checking Music Automation without discarding an active playback-report reading if access is still denied or unavailable.
+- **Switch Bit Depth** skips redundant `OSLogStore` playback-report scans once both sample rate and bit depth are confirmed for the current rate, and aborts cancelled log queries before scanning entries.
+- Updated the [installation instructions](README.md#installation) to match the exact macOS Gatekeeper dialogs seen during a quarantined browser install.
+
+Quit the previous version before upgrading. Settings carry over from earlier 0.3.0 betas. See the [installation instructions](README.md#installation) for this locally signed, unnotarized beta.
+
 ## [0.3.0 Beta 5](https://github.com/SaltedTan/Kilohertz/releases/tag/v0.3.0-beta.5) · Build 16 · 29 December 2026
 
 - The [menu bar popover](docs/Switching.md#reading-the-popover) shows **Music** and **Output** together, explains rate differences and offers **Match Now** when a manual check can help.
