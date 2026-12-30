@@ -1,21 +1,20 @@
+<h1 align="center">
+  <a href="https://saltedtan.github.io/Kilohertz/"><img src="docs/readme/banner.webp" width="100%" alt="Kilohertz"></a>
+</h1>
 <p align="center">
-  <img src="Kilohertz/Assets.xcassets/AppIcon.appiconset/icon_512x512@2x-256.png" width="104" alt="">
-</p>
-<h1 align="center">Kilohertz</h1>
-<p align="center">
-  Automatically match your Mac’s audio output to the sample rate of each song in Apple Music.
-</p>
-<p align="center">
-  <strong>macOS 15+</strong> · Apple silicon and Intel
+  Automatically match your Mac’s sample rate to each song in Apple Music.
 </p>
 <p align="center">
-  <strong><a href="https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.6/Kilohertz-0.3.0-beta.6-macOS.zip">Download Kilohertz 0.3.0 Beta 6</a></strong> · <a href="https://github.com/SaltedTan/Kilohertz/releases/tag/v0.3.0-beta.6">Release notes</a>
+  <strong><a href="https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.6/Kilohertz-0.3.0-beta.6-macOS.zip">Download 0.3.0 Beta 6</a></strong> · <a href="https://github.com/SaltedTan/Kilohertz/releases/tag/v0.3.0-beta.6">Release&nbsp;notes</a>
+  <br>
+  macOS 15+ · Apple silicon and Intel
 </p>
 
 <p align="center">
-  <img src="docs/Kilohertz.png" width="744" alt="Two example popovers. On the left, Music and the speakers match at 96 kHz. On the right, Monitor Only leaves the speakers at 48 kHz while Music plays at 96 kHz.">
+  <img src="docs/readme/matching.webp" width="356" alt="With Switch Automatically on, Music and the speakers match at 96 kHz.">
+  <img src="docs/readme/monitor-only.webp" width="356" alt="In Monitor Only, the speakers stay at 48 kHz while Music plays at 96 kHz.">
   <br>
-  <em>Simulated readings with Switch Automatically on at left and off at right.</em>
+  <em>Simulated readings with automatic switching on and off.</em>
 </p>
 
 ## Why Kilohertz?

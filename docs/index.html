@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#040c18">
+  <title>Kilohertz — Sample rate switching for Apple Music on Mac</title>
+  <meta name="description" content="Kilohertz automatically matches your Mac’s sample rate to each song in Apple Music. Try the demo and download the free menu bar app for macOS 15 or later.">
+  <link rel="canonical" href="https://saltedtan.github.io/Kilohertz/">
+  <meta property="og:title" content="Kilohertz for Mac">
+  <meta property="og:description" content="Automatically match your Mac’s audio output to the sample rate of each song in Apple Music.">
+  <meta property="og:url" content="https://saltedtan.github.io/Kilohertz/">
+  <meta property="og:image" content="https://saltedtan.github.io/Kilohertz/SocialPreview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="Kilohertz — Automatic sample rate switching for Apple Music on macOS.">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="site/kilohertz.png" sizes="64x64">
+  <link rel="stylesheet" href="site/site.css">
+  <link rel="preload" as="image" href="site/dusk-small.webp" media="(width <= 768px)" fetchpriority="high">
+  <link rel="preload" as="image" href="site/dusk.webp" media="(width > 768px)" fetchpriority="high">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "Kilohertz",
+      "url": "https://saltedtan.github.io/Kilohertz/",
+      "image": "https://saltedtan.github.io/Kilohertz/SocialPreview.png",
+      "description": "Kilohertz automatically matches your Mac’s sample rate to each song in Apple Music.",
+      "applicationCategory": "MultimediaApplication",
+      "operatingSystem": "macOS 15 or later",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": 0 },
+      "license": "https://github.com/SaltedTan/Kilohertz/blob/main/LICENSE"
+    }
+  </script>
+  <script defer src="site/demo.js"></script>
+  <script defer src="site/aurora.js"></script>
+</head>
+<body>
+  <a href="#intro" class="skip">Skip to main content</a>
+  <svg class="symbols" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="ribbon" viewBox="12 62 1000 900">
+      <path fill="currentColor" stroke="none" d="M142 568C254 568 238 178 386 178C506 178 533 434 610 590C656 434 684 298 821 298 H882A79 79 0 0 1 882 456C770 456 786 846 638 846C518 846 491 590 414 434C368 590 340 726 203 726 H142A79 79 0 0 1 142 568Z"/>
+    </symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="out" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24"><path d="M4 4v16l12-8Z" fill="currentColor"/><path d="M20 4v16" stroke-width="2.6"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="M5 12l4 4L19 6" stroke-width="3"/></symbol>
+    <symbol id="monitor" viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="switching" viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4M20 7l-4 4M4 17l4-4"/></symbol>
+  </svg>
+  <main>
+    <section id="aurora" aria-label="Kilohertz for Mac">
+      <div class="sky"><canvas aria-hidden="true"></canvas></div>
+      <header class="top row">
+        <a class="logo row" href="#aurora"><svg aria-hidden="true"><use href="#ribbon"/></svg> Kilohertz</a>
+        <nav class="links row" aria-label="Main navigation">
+          <a href="#how">How it works</a>
+          <a href="#install">Download</a>
+        </nav>
+        <div class="system row">
+          <button class="motion" type="button" aria-label="Pause aurora" hidden>
+            <svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9.3" stroke-width="1.6"/><path class="stop" fill="currentColor" stroke="none" d="M7.6 7h2.15v8H7.6zm4.65 0h2.15v8h-2.15z"/><path class="go" fill="currentColor" stroke="none" d="M8.4 6.3 16 11l-7.6 4.7Z"/></svg>
+          </button>
+          <button class="menurate" aria-expanded="true" aria-controls="reading"><span class="sr">Demo menu, output </span><span data-output>96</span> kHz</button>
+          <svg aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.2"><rect x="1" y="6" width="19.5" height="12" rx="3"/><path d="M23 10v4"/><rect x="3.5" y="8.5" width="14.5" height="7" rx="1" fill="currentColor" stroke="none"/></svg>
+          <svg aria-hidden="true" viewBox="0 0 24 24" stroke-width="2.45"><path d="M2 8a16 16 0 0 1 20 0M5.5 12a10.8 10.8 0 0 1 13 0M9.4 16a4.1 4.1 0 0 1 5.2 0M12 19h.05"/></svg>
+        </div>
+      </header>
+      <div class="hero">
+        <h1 id="intro" tabindex="-1">Let the music<br> <em>set the rate.</em></h1>
+        <p>Kilohertz automatically matches your Mac’s sample rate to each song in Apple Music.</p>
+        <a class="download" href="https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.6/Kilohertz-0.3.0-beta.6-macOS.zip"><svg aria-hidden="true"><use href="#down"/></svg>Download for Mac</a>
+        <div class="compat">Free beta &nbsp;·&nbsp; macOS 15+</div>
+      </div>
+      <aside id="reading" class="frost pop" aria-label="Kilohertz menu demo">
+        <div class="row state"><i><svg aria-hidden="true"><use href="#check"/></svg></i><strong>Sample rates match</strong></div>
+        <div class="pair">
+          <div>Music<p><b data-music>96</b> kHz</p></div>
+          <div>Output<p><b data-output>96</b> kHz</p></div>
+        </div>
+        <div class="speakers row"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/></svg>MacBook Pro Speakers</div>
+        <button class="auto row" role="switch" aria-checked="true">Switch Automatically<i></i></button>
+      </aside>
+      <section class="player frost row" aria-label="Silent demo tracks">
+        <img class="cover" src="site/northern-lights.webp" width="48" height="48" alt="">
+        <div class="song"><b>Northern Lights</b><p>Demo · <span data-music>96</span> kHz</p></div>
+        <div class="transport row">
+          <button class="prev" aria-label="Previous demo track"><svg aria-hidden="true"><use href="#next"/></svg></button>
+          <button class="next" aria-label="Next demo track"><svg aria-hidden="true"><use href="#next"/></svg></button>
+        </div>
+      </section>
+      <a href="#how" aria-label="Scroll to how it works" class="scroll"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></a>
+    </section>
+
+    <section id="how" class="section" aria-labelledby="how-title">
+      <div class="wrap">
+        <div class="intro">
+          <h2 id="how-title">Switch songs. <em>Skip the settings.</em></h2>
+          <p>From CD quality to Hi-Res Lossless, Kilohertz follows your playlist.</p>
+        </div>
+
+        <div class="listening">
+          <div class="queue" role="group" aria-labelledby="queue-title">
+            <p class="demo-label" id="queue-title">Pick a track <span>Silent demo</span></p>
+            <button class="track" aria-pressed="true">
+              <img src="site/northern-lights.webp" alt="" width="56" height="56">
+              <span>Northern Lights</span><small>96 kHz</small>
+            </button>
+            <button class="track" aria-pressed="false">
+              <img src="site/pacific.webp" alt="" width="56" height="56" loading="lazy">
+              <span>Pacific</span><small>44.1 kHz</small>
+            </button>
+            <button class="track" aria-pressed="false">
+              <img src="site/nocturne.webp" alt="" width="56" height="56" loading="lazy">
+              <span>Nocturne</span><small>48 kHz</small>
+            </button>
+            <button class="auto row" role="switch" aria-checked="true">Switch Automatically<i></i></button>
+          </div>
+          <svg class="sound" aria-hidden="true">
+            <defs><linearGradient id="signal"><stop stop-color="currentColor" stop-opacity=".15"/><stop offset=".5" stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity=".12"/></linearGradient></defs>
+            <g stroke="url(#signal)"></g>
+          </svg>
+          <div class="headphones">
+            <img src="site/headphones.webp"
+                 srcset="site/headphones-small.webp 480w, site/headphones.webp 720w"
+                 sizes="auto, (max-width: 768px) 270px, 403px"
+                 loading="lazy" decoding="async" width="720" height="720" alt="">
+            <div class="output"><span class="output-label">Mac output</span><strong><span data-output>96</span> <small>kHz</small></strong></div>
+          </div>
+        </div>
+        <p class="sr" id="announcement" role="status" aria-atomic="true"></p>
+
+        <ul class="features" aria-label="Highlights">
+          <li>
+            <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="6" width="26" height="20" rx="4"/><path d="M3 12h26M8 9h1m3 0h1"/></svg>
+            Lives in your menu bar
+          </li>
+          <li>
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 20v-4a12 12 0 0 1 24 0v4"/><rect x="4" y="16" width="6.5" height="11" rx="2.5"/><rect x="21.5" y="16" width="6.5" height="11" rx="2.5"/></svg>
+            Works with external DACs
+          </li>
+          <li>
+            <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="14" width="20" height="14" rx="4"/><path d="M10 14V9a6 6 0 0 1 12 0v5M16 20v3"/></svg>
+            No listening history
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="install" class="section" aria-labelledby="install-title">
+      <div class="wrap">
+        <img src="site/kilohertz.webp" width="102" height="102" loading="lazy" alt="">
+        <h2 id="install-title">Kilohertz <em>for Mac.</em></h2>
+        <p>macOS 15+ &nbsp;·&nbsp; Apple silicon &amp; Intel</p>
+        <a class="download" href="https://github.com/SaltedTan/Kilohertz/releases/download/v0.3.0-beta.6/Kilohertz-0.3.0-beta.6-macOS.zip"><svg aria-hidden="true"><use href="#down"/></svg>Download free beta</a>
+        <a class="guide" href="https://github.com/SaltedTan/Kilohertz#installation">Installation guide <svg aria-hidden="true"><use href="#out"/></svg></a>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="logo row" href="#aurora" aria-label="Kilohertz, back to top"><svg aria-hidden="true"><use href="#ribbon"/></svg>Kilohertz</a>
+      <nav class="foot-links row" aria-label="Resources">
+        <a href="https://github.com/SaltedTan/Kilohertz#frequently-asked-questions">Help</a>
+        <a href="https://github.com/SaltedTan/Kilohertz/blob/main/docs/Switching.md#privacy-and-permissions">Privacy</a>
+        <a href="https://github.com/SaltedTan/Kilohertz">GitHub</a>
+        <a href="https://github.com/SaltedTan/Kilohertz/blob/main/LICENSE">License</a>
+      </nav>
+      <p>Based on <a href="https://github.com/vincentneo/LosslessSwitcher">Vincent Neo’s LosslessSwitcher</a>.</p>
+    </div>
+  </footer>
+</body>
+</html>

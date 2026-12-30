@@ -24,6 +24,7 @@ Review text and screenshots for song titles, personal paths, device IDs and seri
 | Change | Suggested checks |
 | --- | --- |
 | Documentation | Check the rendered text and links. You can skip app tests. |
+| Website | Open [docs/index.html](docs/index.html) directly in a browser. Try both switching modes on desktop and mobile, check reduced motion and verify the release links. |
 | Playback or switching logic | Run `make test`. It works offline without Music or a DAC. |
 | DAC test runner | Run `make test-dac` for the focused simulations. |
 | App or menu | Run `make build DIST=dist/preview` and quit any running copy before opening the new one. |

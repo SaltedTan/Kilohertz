@@ -13,7 +13,13 @@ Edit [AppIcon.icon](Kilohertz/AppIcon.icon) in Icon Composer. Keep the 1024 × 1
 | [Fold](Kilohertz/AppIcon.icon/Assets/Fold.svg) | `#CE1644` → `#FB1666` → `#C71ACE` → `#8426FF` → `#340083` |
 | [Trough](Kilohertz/AppIcon.icon/Assets/Trough.svg) | `#22EAFD` → `#008DFF` → `#2855FB` → `#4F15C1` |
 
-Use the default, dark, clear and tinted previews to check the two turns of the wave. The middle slope should stay visible even when the colors disappear. Run `swift Tools/RenderIcon.swift` with Xcode 26 or later to regenerate the PNGs in the asset catalog and check the 16, 32 and 128 pixel sizes. The README uses the 256 pixel export.
+Use the default, dark, clear and tinted previews to check the two turns of the wave. The middle slope should stay visible even when the colors disappear. Run `swift Tools/RenderIcon.swift` with Xcode 26 or later to regenerate the PNGs in the asset catalog and check the 16, 32 and 128 pixel sizes.
+
+## GitHub artwork
+
+The [README banner](docs/readme/banner.webp) and [social preview](docs/SocialPreview.png) pair the full-color icon with a still of the website’s aurora. Both use the 1024 pixel icon export. The preview is 1280 × 640 pixels. GitHub stores its own copy in the repository’s **Social preview** settings.
+
+The README shows the two popovers from the [original screenshot](docs/Kilohertz.png) as separate images so they can stack on narrow screens.
 
 ## Menu bar
 
