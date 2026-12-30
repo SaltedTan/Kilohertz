@@ -1,17 +1,61 @@
-name: macOS checks
+name: CI
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
+
+# A newer PR revision supersedes the previous one. Verify each main push separately.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  check:
+  docs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.changes.outputs.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Decide whether to run macOS checks
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Compare the PR merge result with its base, or the main push with its predecessor.
+          # Missing history, diff errors and unknown paths all require the full build.
+          if git diff --quiet --no-renames "$BASE" HEAD -- . \
+              ':(exclude,glob)*.md' ':(exclude,glob)docs/**' \
+              ':(exclude,glob).github/ISSUE_TEMPLATE/*.yml' ':(exclude).github/pull_request_template.md'; then
+            echo "app=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install lychee 0.25.0
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o lychee.tar.gz \
+            https://github.com/lycheeverse/lychee/releases/download/lychee-v0.25.0/lychee-x86_64-unknown-linux-gnu.tar.gz
+          echo "740b9737c542a8fb3f78e1c56542b72963b510c7183c2af15730d6f050d6481f  lychee.tar.gz" | sha256sum --check
+          tar -xzf lychee.tar.gz lychee-x86_64-unknown-linux-gnu/lychee
+          echo "$RUNNER_TEMP/lychee-x86_64-unknown-linux-gnu" >> "$GITHUB_PATH"
+      - name: Check documentation, website and templates
+        run: make test-docs
+
+  macos:
+    needs: docs
+    if: needs.docs.outputs.app == 'true'
     runs-on: macos-26
     timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,3 +70,22 @@ jobs:
         run: make package
       - name: Check that package resolution left the source unchanged
         run: git diff --exit-code
+
+  # Branch protection requires this exact name, including on documentation-only PRs.
+  check:
+    needs: [docs, macos]
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    steps:
+      - name: Verify all required jobs passed
+        env:
+          DOCS: ${{ needs.docs.result }}
+          APP_REQUIRED: ${{ needs.docs.outputs.app }}
+          MACOS: ${{ needs.macos.result }}
+        run: |
+          echo "docs=$DOCS app_required=$APP_REQUIRED macos=$MACOS"
+          case "$DOCS:$APP_REQUIRED:$MACOS" in
+            success:true:success|success:false:skipped) exit 0 ;;
+            *) exit 1 ;;
+          esac

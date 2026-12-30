@@ -27,7 +27,13 @@ Open `Kilohertz.xcodeproj` and select the Kilohertz scheme, or use these command
 
 The app uses [SimplyCoreAudio](https://github.com/rnine/SimplyCoreAudio) and its Swift Atomics dependency. SwiftPM tests exercise the app’s [playback decisions](../Kilohertz/Logic/Playback.swift) and [output controller](../Kilohertz/Logic/OutputDevices.swift) with simulated hardware in place of [Core Audio](../Kilohertz/CoreAudioOutput.swift). See the [icon design notes](../DESIGN.md) for the editable Icon Composer layers, menu bar mark and PNG export instructions.
 
-The offline suite and the app build can run without Music. The first app build needs the two dependencies pinned in [Package.resolved](../Kilohertz.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved). GitHub Actions runs the offline suite, compiles the test script and checks the package. It never starts playback or uploads a release.
+The offline suite and the app build can run without Music. The first app build needs the two dependencies pinned in [Package.resolved](../Kilohertz.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved).
+
+## Continuous integration
+
+On pull requests and pushes to `main`, [GitHub Actions](../.github/workflows/ci.yml) runs `make test-docs` on Linux. To run it locally, install [lychee](https://lychee.cli.rs/) 0.25.0, Node.js and yamllint. It checks local links, heading anchors, website assets, JavaScript syntax and issue form YAML. Check external links and the interactive demo manually.
+
+Changes confined to root Markdown files, `docs/`, issue form YAML and the pull request template skip the Mac build. All other changes run the offline suite, compile the Music test script and verify the universal ZIP with Xcode 26.6. CI never starts playback or uploads a release.
 
 ## Check the menu bar popover
 
