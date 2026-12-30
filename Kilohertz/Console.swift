@@ -13,6 +13,7 @@ enum Console {
     // future tracks, and the ampplay format entry sometimes lacks sdFormatID.
     static func reports(pid: pid_t, since: Date) throws -> [PlaybackReport] {
         let store = try OSLogStore.local()
+        guard !Task.isCancelled else { return [] }
         let predicate = NSPredicate(
             format: "processIdentifier == %d AND subsystem == %@ AND category == %@ AND eventMessage CONTAINS %@",
             pid, "com.apple.coremedia", "player", PlaybackReport.marker

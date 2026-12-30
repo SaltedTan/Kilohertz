@@ -57,6 +57,8 @@ final class OutputDevices: ObservableObject {
     private var pendingWrite: (device: OutputDevice, target: AudioFormat, deadline: ContinuousClock.Instant)?
     private(set) var recovery: Task<Void, Never>?
     private(set) var verification: Task<Void, Never>?
+    private let formatSignal = ChangeSignal()
+    private let sourceSignal = ChangeSignal()
     var subscriptions = Set<AnyCancellable>()
     var onVerified: ((AudioFormat) -> Void)?
 
@@ -250,6 +252,7 @@ final class OutputDevices: ObservableObject {
             observeFormat()
             if actual == nil, verification == nil { reloadDevices() }
         }
+        formatSignal.notify()
     }
 
     // A late match changes the live status only. The original request still
@@ -298,6 +301,7 @@ final class OutputDevices: ObservableObject {
         guard !isSleeping || format == nil else { return }
         let awaitingSource = source == nil && verification != nil
         source = format
+        sourceSignal.notify()
         self.status = status
         self.detectionMS = detectionMS
         if awaitingSource, let format, let device, let target = acceptedTarget,
@@ -320,8 +324,8 @@ final class OutputDevices: ObservableObject {
         // notifications share the original write's deadline.
         while source == nil, let pendingWrite {
             guard .now < pendingWrite.deadline else { return false }
-            let next = min(pendingWrite.deadline, .now + .milliseconds(50))
-            do { try await Task.sleep(until: next, clock: .continuous) } catch { return false }
+            let seen = sourceSignal.generation
+            do { try await sourceSignal.wait(after: seen, until: pendingWrite.deadline) } catch { return false }
         }
         return source != nil && !isMonitoring && isSelected(device)
     }
@@ -368,9 +372,11 @@ final class OutputDevices: ObservableObject {
             status = .switching
             verification = Task { [weak self] in
                 while ContinuousClock.now < pending.deadline {
-                    do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
-                    guard !Task.isCancelled, let self, self.device == pending.device else { return }
+                    guard let self, self.device == pending.device else { return }
+                    let seen = self.formatSignal.generation
                     if let value = self.hardware.read(pending.device), pending.target.matches(value) { break }
+                    let next = min(pending.deadline, ContinuousClock.now + .milliseconds(100))
+                    do { try await self.formatSignal.wait(after: seen, until: next) } catch { return }
                 }
                 guard !Task.isCancelled else { return }
                 self?.pendingWrite = nil
@@ -401,6 +407,7 @@ final class OutputDevices: ObservableObject {
             guard let self else { return }
             // Keep this task's record separate from any newer switch that cancels it.
             var record: SwitchRecord?
+            var seenFormat = self.formatSignal.generation
             let result = await plan.execute(allowed: {
                 await self.canVerify(device)
             }, write: { target in
@@ -413,6 +420,7 @@ final class OutputDevices: ObservableObject {
                     self.recentSwitches.insert(entry, at: 0)
                     if self.recentSwitches.count > 5 { self.recentSwitches.removeLast() }
                 }
+                seenFormat = self.formatSignal.generation
                 let accepted = self.hardware.write(target, to: device)
                 record?.requests.append(accepted)
                 if accepted, self.device == device {
@@ -425,7 +433,13 @@ final class OutputDevices: ObservableObject {
                 record?.readback = self.actual
                 outputLog.info("Readback=\(self.actual?.rate ?? 0) Hz")
                 return self.actual
-            }, retryDelay: .milliseconds(700))
+            }, retryDelay: .milliseconds(700), waitForChange: { duration in
+                let before = seenFormat
+                try await self.formatSignal.wait(after: before, until: .now + duration)
+                let changed = self.formatSignal.generation != before
+                seenFormat = self.formatSignal.generation
+                return changed
+            })
             record?.finish(result)
             outputLog.info("Switch result=\(String(describing: result), privacy: .public), cancelled=\(Task.isCancelled)")
             guard !Task.isCancelled else { return }
