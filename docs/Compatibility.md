@@ -4,10 +4,10 @@ The table lists rates where the output matched the song playing in Apple Music. 
 
 | Device | Connection | Playback rates (kHz) | Reconnection | Kilohertz version |
 | --- | --- | --- | --- | --- |
-| Focusrite Scarlett 2i2 (4th Gen) | USB | Verified at 44.1, 48 and 96 | Untested | [0.3.0 Beta 6](DeviceReports.md#focusrite-scarlett-2i2-4th-gen) |
+| Focusrite Scarlett 2i2 (4th Gen) | USB | Verified at 44.1, 48 and 96 | [Verified when selected by name](DeviceReports.md#usb-reconnection) | [0.3.0 Beta 6](DeviceReports.md#focusrite-scarlett-2i2-4th-gen) |
 | MacBook Pro speakers (Apple silicon) | Built-in | Verified at 44.1, 48 and 96 | N/A | [0.3.0 Betas 2–6](DeviceReports.md#macbook-pro-speakers) |
 
-The **Scarlett 2i2** passed automatic track changes and direct skips. During [rapid skips with pause and resume](DeviceReports.md#rapid-skips-on-the-scarlett-2i2), Music sometimes played a different song than requested. The Scarlett matched the song that played.
+The **Scarlett 2i2** passed automatic track changes and direct skips. A listener reported brief gaps followed by clean playback on headphones. During [rapid skips with pause and resume](DeviceReports.md#rapid-skips-on-the-scarlett-2i2), Music sometimes played a different song than requested. The Scarlett matched the song that played.
 
 ## How to read the results
 
