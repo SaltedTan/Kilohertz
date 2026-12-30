@@ -175,6 +175,8 @@ KILOHERTZ_OUTPUT=dac KILOHERTZ_RUNS=1 make test-skip
 
 Preflight reads the setup. **The second command controls Music and can replace Playing Next.** The same opt-in works with `make test-live` and `make test-stress`. Without it, these commands still require built-in speakers and System Default. Keep the output connected and selected throughout the run. If it changes, the runner stops and tries to pause Music and restore its volume. It avoids starting the saved song on a different output.
 
+If the runner reports `correct track: false`, Music didn’t have the expected song selected at the last check. Compare the reported Music and output rates before diagnosing a missed switch. See the [rapid skip results on the Scarlett 2i2](DeviceReports.md#rapid-skips-on-the-scarlett-2i2) for an example.
+
 ### Check a fallback rate
 
 By default every Music rate must be supported. To test a fallback, add `outputRates` to the playlist file with one expected output per song, in Hz. For example, on a DAC that supports only 44.1 and 48 kHz, the second song below should play at 48 kHz. The third should leave the output unchanged.
