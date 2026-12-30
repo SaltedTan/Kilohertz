@@ -52,7 +52,7 @@ The script refuses to overwrite an existing candidate. Set `DIST` to a fresh out
 1. Confirm the intended release commit’s tree (`git rev-parse 'HEAD^{tree}'`) matches the source tree in the manifest. Extract the source ZIP and run the build and offline tests from it.
 2. Confirm that `origin/main` points to [SaltedTan/Kilohertz](https://github.com/SaltedTan/Kilohertz) and contains the tested changes. The `losslessswitcher` remote is for fetching upstream history only. Preserve the original history, attribution and GPLv3 license.
 3. Once publication is authorized, use the matching commit for the proposed tag and mark the GitHub release as a **prerelease**. Use the prepared notes and attach all four assets, including the corresponding source and build instructions. Confirm CI passes.
-4. Verify the downloads and checksums. Check that the README and changelog link to the published release and that the download points to the tested ZIP.
+4. Verify the downloads and checksums. Check that the README and changelog link to the published release and both download buttons on the [website](index.html) point to the tested ZIP.
 
 ## Optional Developer ID distribution
 
