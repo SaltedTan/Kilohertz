@@ -365,4 +365,49 @@ final class MenuStatusTests: XCTestCase {
         output.updateSource(nil, status: .waitingForPlayback)
         XCTAssertNil(output.failedScript)
     }
+
+    func testRetryMusicAccessStaysEnabledWithFallbackReportOrCheckingStatus() async {
+        let hardware = SimulatedHardware()
+        let output = makeOutput(hardware)
+        output.musicAccess = .denied
+
+        // Enabled while waiting on fallback reports after denial.
+        output.updateSource(nil, status: .checkingMusic)
+        XCTAssertFalse(output.canCheckCurrentTrack)
+        XCTAssertTrue(output.canRetryMusicAccess)
+
+        // Still enabled once a fallback playback report populates source.
+        output.updateSource(.init(rate: 48_000), status: nil)
+        XCTAssertFalse(output.canCheckCurrentTrack)
+        XCTAssertTrue(output.canRetryMusicAccess)
+
+        // Disabled while a retry is already in flight.
+        output.setRetryingMusicAccess(true)
+        XCTAssertFalse(output.canRetryMusicAccess)
+        output.setRetryingMusicAccess(false)
+        XCTAssertTrue(output.canRetryMusicAccess)
+
+        // Disabled during hardware switch verification.
+        hardware.onWrite = { [weak output] in
+            XCTAssertEqual(output?.canRetryMusicAccess, false)
+        }
+        output.updateSource(.init(rate: 44_100), status: nil)
+        await output.verification?.value
+        XCTAssertTrue(output.canRetryMusicAccess)
+
+        // Disabled when direct reading is off, sleeping, or locked read-only.
+        output.readMusicDirectly = false
+        XCTAssertFalse(output.canRetryMusicAccess)
+        output.readMusicDirectly = true
+        output.setSleeping(true)
+        XCTAssertFalse(output.canRetryMusicAccess)
+        output.setSleeping(false)
+        XCTAssertTrue(output.canRetryMusicAccess)
+
+        let suite = "KilohertzTests.\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let locked = OutputDevices(hardware: hardware, defaults: defaults, readOnly: true)
+        XCTAssertFalse(locked.canRetryMusicAccess)
+    }
 }

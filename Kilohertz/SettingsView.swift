@@ -159,7 +159,7 @@ struct SettingsView: View {
                     retryAccess
                 case .needsConsent:
                     Button("Allow Music Access…", action: checkTrack)
-                        .disabled(!output.canCheckCurrentTrack)
+                        .disabled(!output.canRetryMusicAccess)
                 case .unavailable:
                     Text("Unavailable").foregroundStyle(Color.menuDetail)
                     retryAccess
@@ -175,10 +175,8 @@ struct SettingsView: View {
     private var retryAccess: some View {
         Button("Retry", action: checkTrack)
             .accessibilityLabel("Retry Music Access Check")
-            .disabled(!output.canCheckCurrentTrack)
-            .help(output.source == nil
-                  ? "Check Music access and read the current track."
-                  : "Play the next song to check again without losing this reading.")
+            .disabled(!output.canRetryMusicAccess)
+            .help("Check Music access and read the current track.")
     }
 
     private func showAbout() {

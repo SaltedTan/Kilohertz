@@ -74,7 +74,7 @@ Give Music a few seconds to finish buffering. Check that **Switch Automatically*
 
 **What if Kilohertz can’t read Music’s rate?**
 
-Start playback and choose **Check Current Track** or **Allow Music Access…**. If access was denied, open Kilohertz **Settings…** and choose **Open Automation Settings…**. Enable Music under Kilohertz, then return to **Last Access Check** and choose **Retry**. If Retry is disabled, play the next song.
+Start playback and choose **Check Current Track** or **Allow Music Access…**. If access was denied, open Kilohertz **Settings…** and choose **Open Automation Settings…**. Enable Music under Kilohertz, then return to **Last Access Check** and choose **Retry**.
 
 **What if Music stays paused after my Mac wakes?**
 

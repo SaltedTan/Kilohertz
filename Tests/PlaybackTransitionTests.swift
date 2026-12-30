@@ -660,4 +660,70 @@ final class PlaybackTransitionTests: XCTestCase {
         XCTAssertTrue(stereoSearchTimes.contains(.milliseconds(5_900)))
         XCTAssertTrue(stereoSearchTimes.allSatisfy { $0 <= .milliseconds(5_900) })
     }
+
+    func testRetryAccessPreservesExistingStateWhenStillDeniedAndPublishesWhenAllowed() async {
+        // Still denied with an active fallback report: never queries track or wipes source.
+        var deniedEvents = [Playback.Observation]()
+        await Playback.retryAccess(
+            preservingExistingState: true,
+            checkAccess: { .denied },
+            currentTrack: { XCTFail("Should not read track while denied"); return .unavailable },
+            publish: { deniedEvents.append($0) }
+        )
+        XCTAssertTrue(deniedEvents.isEmpty)
+
+        // Allowed after re-enabling Music: immediately publishes live direct rate.
+        var allowedEvents = [Playback.Observation]()
+        await Playback.retryAccess(
+            preservingExistingState: true,
+            checkAccess: { .allowed },
+            currentTrack: { .playing(96_000) },
+            publish: { allowedEvents.append($0) }
+        )
+        XCTAssertEqual(allowedEvents, [.format(.init(rate: 96_000))])
+
+        // Allowed while Music is paused: publishes idle.
+        var idleEvents = [Playback.Observation]()
+        await Playback.retryAccess(
+            preservingExistingState: true,
+            checkAccess: { .allowed },
+            currentTrack: { .idle },
+            publish: { idleEvents.append($0) }
+        )
+        XCTAssertEqual(idleEvents, [.idle])
+
+        // Allowed but track temporarily has no rate: preserves active fallback reading.
+        for reply in [MusicReply.playing(nil), .unavailable, .provisional(44_100)] {
+            var events = [Playback.Observation]()
+            await Playback.retryAccess(
+                preservingExistingState: true,
+                checkAccess: { .allowed },
+                currentTrack: { reply },
+                publish: { events.append($0) }
+            )
+            XCTAssertTrue(events.isEmpty)
+        }
+
+        // Without an existing reading, denial still publishes unavailable.
+        var noFallbackEvents = [Playback.Observation]()
+        await Playback.retryAccess(
+            preservingExistingState: false,
+            checkAccess: { .denied },
+            currentTrack: { XCTFail("Should not read track while denied"); return .unavailable },
+            publish: { noFallbackEvents.append($0) }
+        )
+        XCTAssertEqual(noFallbackEvents, [.unavailable])
+
+        // Music quitting during the permission check discards the result.
+        var running = true
+        var quitEvents = [Playback.Observation]()
+        await Playback.retryAccess(
+            preservingExistingState: true,
+            checkAccess: { running = false; return .allowed },
+            currentTrack: { XCTFail("Should not read terminated Music"); return .playing(48_000) },
+            isCurrent: { running },
+            publish: { quitEvents.append($0) }
+        )
+        XCTAssertTrue(quitEvents.isEmpty)
+    }
 }

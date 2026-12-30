@@ -153,6 +153,36 @@ enum Playback {
         publish(reply == .idle ? .idle : .unavailable)
     }
 
+    // Re-check Music Automation access from Settings without discarding an active
+    // playback-report reading or cancelling an in-flight fallback check if access
+    // is still denied or Music is unavailable.
+    @MainActor
+    static func retryAccess(
+        preservingExistingState: Bool,
+        checkAccess: () async -> MusicAccess,
+        currentTrack: () async -> MusicReply,
+        isCurrent: () -> Bool = { true },
+        publish: (Observation) -> Void
+    ) async {
+        guard !Task.isCancelled, isCurrent() else { return }
+        let access = await checkAccess()
+        guard !Task.isCancelled, isCurrent() else { return }
+        guard access == .allowed else {
+            if !preservingExistingState { publish(.unavailable) }
+            return
+        }
+        let reply = await currentTrack()
+        guard !Task.isCancelled, isCurrent() else { return }
+        switch reply {
+        case .playing(let rate?):
+            publish(.format(AudioFormat(rate: rate)))
+        case .idle:
+            publish(.idle)
+        case .playing(nil), .provisional, .nearEnd, .unavailable:
+            if !preservingExistingState { publish(.unavailable) }
+        }
+    }
+
     // Music can announce Playing while a stream is buffering and still return
     // the previous track's valid rate. Publish promptly, then watch for a change.
     @MainActor
