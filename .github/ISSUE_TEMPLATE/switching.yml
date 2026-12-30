@@ -9,7 +9,7 @@ body:
     id: versions
     attributes:
       label: Kilohertz version and build, macOS version and Mac chip
-      placeholder: "0.3.0 (16), macOS 15.5, Apple M2"
+      placeholder: "0.3.0 (17), macOS 15.5, Apple M2"
     validations:
       required: true
   - type: input
